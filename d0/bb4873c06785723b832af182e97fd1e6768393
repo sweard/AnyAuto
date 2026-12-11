@@ -1,0 +1,19 @@
+tools/build-play-aab.sh
+  s_5d73b40c02d05f::t_76f47346e886d9 1-210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d0bb4873c06785723b832af182e97fd1e6768393",
+  "prompts": {},
+  "sessions": {
+    "s_5d73b40c02d05f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a21ac7-7e82-7622-a15d-b79c7d0ddead",
+        "model": "unknown"
+      },
+      "human_author": "fangjian <fangjian@wondertechlabs.com>"
+    }
+  }
+}
