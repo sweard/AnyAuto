@@ -102,6 +102,17 @@ pointer buttons for a knob.
 
 ### Cars without a touch screen
 
+**高德智能焦点 / Smart focus (Android 11+)** is optional. Open the ⋮ menu and enable
+the matching accessibility service in Android settings. In pan mode, nudge the knob
+up, down, left or right to highlight a visible Amap control in cyan. Press to tap.
+The Pointer arrows work too. In Try, use the D-pad and Enter. Turn the service off
+by selecting the checked menu item again. No suitable control, an unsupported screen
+or an unavailable service leaves the original pointer movement available. Small
+touchpad movements stay continuous. Rotating the knob still controls Android Auto.
+
+The service requests window access to read control bounds on AnyAuto's virtual
+display for `com.autonavi.minimap`. It does not save or transmit view content.
+
 With a rotary knob (such as BMW's iDrive) or a touchpad, select Android Auto's pan button
 (✥, bottom right) and press it. A ring appears on the app:
 

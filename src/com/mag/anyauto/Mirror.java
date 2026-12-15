@@ -167,6 +167,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private boolean pointerTold;      // this drive explained the pointer
     private float px = -1, py = -1;   // the pointer in screen-surface pixels (-1: not placed yet)
     private boolean pointerShown;
+    private FocusTarget selected;
     private int lastDir = -1, streak;
     private long lastNudge;
     private float pushX, pushY;       // a touchpad finger's distance past the edge
@@ -284,6 +285,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     /** Shows this app on the display (starting it there, or moving its task there). */
     public void open(ComponentName c) {
         io.post(() -> {
+            clearSelection();
             app = c;
             launched = null;
             relayout(); // a hidden navigation bar goes once an app is open
@@ -314,6 +316,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** A tap at a point of the screen surface: the navigation bar's, or the app's (worker thread). */
     private void tap(float x, float y) {
+        clearSelection();
         if (navBar.contains((int) x, (int) y)) navTap(Compositor.navButton(navBar, navSkip, dpi, y));
         else if (content.contains((int) x, (int) y))
             touch.click((x - content.left) * contentScale, (y - content.top) * contentScale);
@@ -430,6 +433,21 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     /** The end of pan mode: a tap where the pointer is, unless the screen went away meanwhile. */
     private void pointerClick() {
         if (screen == null || px < 0) return;
+        if (selected != null) {
+            // The map may have changed while the user was deciding. Don't tap a stale box.
+            boolean stillThere = false;
+            for (FocusTarget t : focusTargets()) {
+                if (t.sameBox(selected)) {
+                    stillThere = true;
+                    break;
+                }
+            }
+            clearSelection();
+            if (!stillThere) {
+                say("高德界面已变化，请重新选择", false);
+                return;
+            }
+        }
         Log.d(TAG, "pointer click " + Math.round(px) + "," + Math.round(py));
         compositor.cursorPressed();
         tap(px, py);
@@ -442,8 +460,45 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     /** Shows or hides the pointer, placing it first: in the middle the first time, else where it was. */
     private void showPointer(boolean on) {
         pointerShown = on;
+        if (!on) selected = null;
         if (on) placePointer();
-        if (px >= 0) compositor.cursor(px, py, on);
+        if (px >= 0) compositor.cursor(px, py, on, selectionBox());
+    }
+
+    private void clearSelection() {
+        if (selected == null) return;
+        selected = null;
+        compositor.cursor(px, py, pointerShown);
+    }
+
+    private Rect selectionBox() {
+        if (selected == null) return null;
+        return new Rect(content.left + Math.round(selected.left / contentScale),
+                content.top + Math.round(selected.top / contentScale),
+                content.left + Math.round(selected.right / contentScale),
+                content.top + Math.round(selected.bottom / contentScale));
+    }
+
+    private java.util.List<FocusTarget> focusTargets() {
+        AmapFocusService service = AmapFocusService.current();
+        if (service == null || launched == null || !AmapFocusService.AMAP.equals(launched.getPackageName())
+                || screen == null || problem != null) return java.util.Collections.emptyList();
+        return service.targets(displayId, virtualW, virtualH, virtualDpi);
+    }
+
+    private boolean jumpToControl(int dir) {
+        if (!content.contains((int) px, (int) py)) return false;
+        FocusTarget target = FocusTarget.next(focusTargets(),
+                Math.round((px - content.left) * contentScale), Math.round((py - content.top) * contentScale),
+                dir == RIGHT ? 1 : dir == LEFT ? -1 : 0, dir == DOWN ? 1 : dir == UP ? -1 : 0);
+        if (target == null) return false;
+        selected = target;
+        px = content.left + target.x() / contentScale;
+        py = content.top + target.y() / contentScale;
+        lastDir = -1;
+        pushX = pushY = 0;
+        compositor.cursor(px, py, true, selectionBox());
+        return true;
     }
 
     /** The pointer goes over the app and the navigation bar, a little inside the screen's edges. */
@@ -485,6 +540,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         boolean nudge = (dx == 0) != (dy == 0) && Math.max(Math.abs(dx), Math.abs(dy)) >= NUDGE_MIN_DP * s;
         if (nudge) {
             int dir = dx > 0 ? RIGHT : dx < 0 ? LEFT : dy > 0 ? DOWN : UP;
+            if (jumpToControl(dir)) return;
+            clearSelection();
             long now = SystemClock.uptimeMillis();
             streak = dir == lastDir && now - lastNudge < POINTER_ACCEL_MS ? Math.min(streak + 1, POINTER_MAX_SPEED - 1) : 0;
             lastDir = dir;
@@ -503,6 +560,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             px = clamp(px + Math.signum(dx) * step, a.left, a.right - 1);
             py = clamp(py + Math.signum(dy) * step, a.top, a.bottom - 1);
         } else {
+            clearSelection();
             float nx = px + dx, ny = py + dy;
             px = clamp(nx, a.left, a.right - 1);
             py = clamp(ny, a.top, a.bottom - 1);
@@ -736,6 +794,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     /** The app's Back (the car's Back button, the preview's rail). */
     public void back() {
         io.post(() -> {
+            clearSelection();
             // like a finger on the app: wakes the phone again if the user had put it to sleep
             if (car && pushedKeep) call(s -> s.keepRunning(true));
             call(s -> s.key(KeyEvent.KEYCODE_BACK));
@@ -888,6 +947,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         int vh = Math.max(1, Math.round(r.height() * scale));
         int vd = Math.max(1, Math.round(dpi * scale));
         if (!r.equals(content) || vw != virtualW || vh != virtualH || vd != virtualDpi) {
+            clearSelection();
             content.set(r);
             contentScale = scale;
             virtualW = vw;

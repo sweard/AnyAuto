@@ -50,6 +50,7 @@ public final class HelpActivity extends Activity {
         }
 
         heading(col, "Cars without a touch screen");
+        para(col, "高德智能焦点（Android 11 及以上）：在 ⋮ 菜单选择此项并手动开启对应的无障碍服务。进入 ✥ 模式后，四向拨动旋钮可跳到高德的可点击控件，青色边框表示当前目标。按下确认。没有目标时仍可移动圆环。再次点击已勾选的菜单项可关闭服务。");
         para(col, "With a rotary knob or a touchpad, select Android Auto's pan button (✥) at the bottom right and press: a ring, AnyAuto's pointer, appears. Push the knob to move it; quick pushes go further. Press the knob to click where the ring is, and press the pan button again for the next click.");
         para(col, "Push past the top or bottom edge to scroll. Push the ring into the navigation bar and it lands on a button; up and down go from button to button. The car's Back button is the app's Back, and once you have used the pointer, Android Auto's buttons include Apps too.");
         para(col, "After 10 seconds without the knob, Android Auto hides its buttons and the ring goes away. The next press of the pan button then clicks nothing; press it again to bring the ring back.");

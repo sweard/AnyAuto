@@ -39,7 +39,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     static final String UNKNOWNAUTO_RELEASES = "https://github.com/GitMag/UnknownAuto/releases/latest";
     private static final int MENU_HELP = 1, MENU_INSTALL = 2, MENU_KEYBOARD = 3, MENU_FULL = 4, MENU_PHONE_ON = 5,
             MENU_AUTO_UPDATE = 6, MENU_CHECK_UPDATE = 7, MENU_NAV_SIDE = 8, MENU_POINTER = 9, MENU_STRETCH = 10,
-            MENU_RESOLUTION = 11;
+            MENU_RESOLUTION = 11, MENU_FOCUS = 12;
 
     private LinearLayout cards;
     private TextView section, sectionCount;
@@ -142,6 +142,13 @@ public final class MainActivity extends Activity implements Shell.Listener {
     }
 
     @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        MenuItem focus = menu.findItem(MENU_FOCUS);
+        if (focus != null) focus.setChecked(AmapFocusService.current() != null);
+        return super.onPrepareOptionsMenu(menu);
+    }
+
+    @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         menu.add(0, MENU_FULL, 0, "Full screen in the car").setCheckable(true)
                 .setChecked(Prefs.fullScreen(this));
@@ -157,6 +164,9 @@ public final class MainActivity extends Activity implements Shell.Listener {
         menu.add(0, MENU_RESOLUTION, 3, "Display resolution");
         menu.add(0, MENU_POINTER, 3, "Pointer buttons (knob)").setCheckable(true)
                 .setChecked(Prefs.pointerButtons(this));
+        if (Build.VERSION.SDK_INT >= 30) {
+            menu.add(0, MENU_FOCUS, 3, "高德智能焦点 (Smart focus)").setCheckable(true);
+        }
         menu.add(0, MENU_AUTO_UPDATE, 4, "Check for updates automatically").setCheckable(true)
                 .setChecked(Prefs.autoUpdate(this));
         menu.add(0, MENU_CHECK_UPDATE, 5, "Check for updates now");
@@ -187,6 +197,24 @@ public final class MainActivity extends Activity implements Shell.Listener {
             item.setChecked(on);
             Prefs.setKeepPhoneOn(this, on);
             Mirror.settingsChanged();
+            return true;
+        }
+        if (item.getItemId() == MENU_FOCUS) {
+            AmapFocusService service = AmapFocusService.current();
+            if (service != null) {
+                service.disableSelf();
+                item.setChecked(false);
+            } else {
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.amap_focus_title)
+                        .setMessage(getString(R.string.amap_focus_description)
+                                + "\n\n需要系统无障碍权限。请在设置中手动开启「AnyAuto · 高德智能焦点」。"
+                                + "关闭或无法识别控件时，仍可使用自由指针。")
+                        .setPositiveButton("前往设置", (d, w) ->
+                                startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                        .setNegativeButton("取消", null)
+                        .show();
+            }
             return true;
         }
         if (item.getItemId() == MENU_POINTER) {
