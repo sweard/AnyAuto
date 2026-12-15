@@ -1,0 +1,45 @@
+src/com/mag/anyauto/Prefs.java
+  s_d59e0260bb36c6::t_f1663ea6c00849 21-22,228-230,233-235
+README.md
+  s_d59e0260bb36c6::t_e41a5e30d30ae5 143-149
+tests/SmartScreenTest.java
+  s_d59e0260bb36c6::t_6a29685def7a8f 1-50
+src/com/mag/anyauto/DisplayService.java
+  s_d59e0260bb36c6::t_f1663ea6c00849 94,323-324,329-335,608
+src/com/mag/anyauto/IPhoneLock.aidl
+  s_d59e0260bb36c6::t_f1663ea6c00849 1-6
+src/com/mag/anyauto/HelpActivity.java
+  s_d59e0260bb36c6::t_e41a5e30d30ae5 37-38
+src/com/mag/anyauto/Mirror.java
+  s_d59e0260bb36c6::t_f1663ea6c00849 181-187,1039-1040,1067,1118-1122,1160
+src/com/mag/anyauto/PhonePower.java
+  s_d59e0260bb36c6::t_5142087cab98d5 76,78,105,110,124-131,162,164,166-177,191-223,225-233,235-237,245-248,255
+  s_d59e0260bb36c6::t_d17c03a597076c 77,106-109,132,144,165,224,234,238-244
+build.sh
+  s_d59e0260bb36c6::t_f1663ea6c00849 26-27,75-76
+src/com/mag/anyauto/IDisplayService.aidl
+  s_d59e0260bb36c6::t_f1663ea6c00849 8,86-88
+src/com/mag/anyauto/Shell.java
+  s_d59e0260bb36c6::t_f1663ea6c00849 35
+src/com/mag/anyauto/SmartScreen.java
+  s_d59e0260bb36c6::t_d17c03a597076c 15,22,51-54,76
+  s_d59e0260bb36c6::t_e5140c96b6cf2f 1-14,16-21,23-50,55-75,77-80
+src/com/mag/anyauto/MainActivity.java
+  s_d59e0260bb36c6::t_e41a5e30d30ae5 160,195-220,275,357,432-433,440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6002d0704559bc2ddb193b0b787285a88fb5e3d6",
+  "prompts": {},
+  "sessions": {
+    "s_d59e0260bb36c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21ac7-7e82-7622-a15d-b79c7d0ddead",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "fangjian <fangjian@wondertechlabs.com>"
+    }
+  }
+}
