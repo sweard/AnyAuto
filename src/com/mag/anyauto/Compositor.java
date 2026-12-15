@@ -434,14 +434,15 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
                 GLES20.glClearColor(0, 0.92f, 1, 1);
                 outline(focusBox, stroke);
                 GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
+            } else {
+                // Only the free pointer needs a ring. Keep the focused control unobstructed.
+                int half = cursorSize / 2;
+                GLES20.glViewport(Math.round(cursorX) - half, surfaceH - Math.round(cursorY) - half, cursorSize, cursorSize);
+                GLES20.glEnable(GLES20.GL_BLEND);
+                GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+                quadWith(program2, aPos2, aTex2, uTexM2, GLES20.GL_TEXTURE_2D, cursorDown ? cursorDownTex : cursorTex, FLIP_Y);
+                GLES20.glDisable(GLES20.GL_BLEND);
             }
-            // centred on the point; Android bitmaps are premultiplied
-            int half = cursorSize / 2;
-            GLES20.glViewport(Math.round(cursorX) - half, surfaceH - Math.round(cursorY) - half, cursorSize, cursorSize);
-            GLES20.glEnable(GLES20.GL_BLEND);
-            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
-            quadWith(program2, aPos2, aTex2, uTexM2, GLES20.GL_TEXTURE_2D, cursorDown ? cursorDownTex : cursorTex, FLIP_Y);
-            GLES20.glDisable(GLES20.GL_BLEND);
         }
         EGL14.eglSwapBuffers(dpy, window);
     }
