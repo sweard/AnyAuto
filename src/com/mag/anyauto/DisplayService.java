@@ -308,7 +308,7 @@ public final class DisplayService extends IDisplayService.Stub {
         if (keyboardHere == here) return;
         keyboardHere = here;
         if (display != null) applyKeyboard();
-        // a keyboard on the phone needs the phone's screen on
+        // Smart mode can restore the panel for typing. Legacy modes keep it lit.
         applyPhoneMode();
     }
 
@@ -591,13 +591,13 @@ public final class DisplayService extends IDisplayService.Stub {
      *     alone keeps that one awake;</li>
      * <li>it shares the phone's group (Android 17 builds with desktop mode): the phone must stay
      *     awake, so {@link PhonePower} keeps it awake with its screen dark;</li>
-     * <li>"Keep the phone's screen on", or the keyboard on the phone: the phone stays awake with
-     *     its screen on, in both cases.</li>
+     * <li>The phone keyboard keeps the panel lit only in legacy modes. Smart mode always
+     *     follows secure lock state, independently of the keyboard's display.</li>
      * </ul>
      */
     private synchronized void applyPhoneMode() {
         try {
-            boolean lit = keepPhoneOn || !keyboardHere;
+            boolean lit = keepPhoneOn || (!keyboardHere && smartLock == null);
             if (ownGroup && !lit) {
                 if (phone != null) phone.releaseNow();
             } else {

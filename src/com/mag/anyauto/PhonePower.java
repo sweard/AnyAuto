@@ -64,7 +64,7 @@ final class PhonePower {
     private PowerManager.WakeLock held;
     private boolean wanted; // the car shows AnyAuto
     private volatile boolean armed; // we hold the phone awake (and dark) right now
-    private volatile boolean dark;  // false: the keyboard is on the phone, so its screen stays on
+    private volatile boolean dark;  // legacy mode only
     private boolean wokeIt; // the phone was asleep when we armed
     private volatile boolean fights; // the phone would not stay dark: its screen stays on now
     private final long[] blanks = new long[FIGHT_BLANKS]; // when we last darkened it (ring)
@@ -154,10 +154,8 @@ final class PhonePower {
     }
 
     /**
-     * Dark (true, default) or with the phone's screen on (false: the keyboard setting "On the
-     * phone"). Once we have powered the panel off, Android does not show a keyboard on it again
-     * even after it is lit (its insets control never arrives; Android 17 emulator), so in that
-     * mode the panel is never powered off at all.
+     * Legacy phone-keyboard sessions keep the panel lit for compatibility. A lock callback
+     * selects smart mode, which restores normal display control when the user unlocks.
      */
     void setMode(boolean on, IPhoneLock state) {
         h.post(() -> {

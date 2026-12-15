@@ -145,7 +145,9 @@ the ring goes into AnyAuto's bar like above. **Done** brings the usual buttons b
   after a secure lock it attempts to resume the car display and blank the phone panel.
   Press power once while the panel is dark and wait for the lock screen to authenticate.
   The car view may pause briefly and the phone may light up during transitions.
-  Using the phone keyboard suspends smart mode. Devices with a separate car display group
+  Smart mode preserves your choice under **Keyboard**. With **On the phone**, unlock the
+  phone while parked, then select the text field on the car screen. Lock the phone again
+  to resume panel blanking. Devices with a separate car display group
   already let the phone sleep independently.
 - **Apps on the car screen skip the phone's lock,** like Android Auto's own apps.
 - **Some apps show black:** apps that protect their windows, such as banking apps, Netflix and
@@ -188,8 +190,8 @@ Android Auto (car screen)                AnyAuto app process              Shizuk
   distances, flings and pinch steps), and AnyAuto turns them back into touches. A knob or
   touchpad only reaches the app in Android Auto's pan mode, so AnyAuto draws its own pointer
   there.
-- **Keyboard:** the display's keyboard policy is *local*, so the keyboard opens on the car
-  screen.
+- **Keyboard:** *local* opens the keyboard on the car screen. *Fallback display* routes it
+  to the phone.
 - **The phone's screen:** where the virtual display shares the phone's display group, AnyAuto
   keeps the phone awake and powers off only the phone's own panel.
 

@@ -34,9 +34,9 @@ public final class HelpActivity extends Activity {
 
         heading(col, "While an app is on the car screen");
         para(col, "On many phones the car screen runs on its own and the phone is left alone: lock it or use it as usual. Where the car screen would sleep with the phone (Android 17 on a Pixel, for example), the phone stays awake with its screen off. The power button still puts it to sleep; the car screen then pauses until you tap it. When Android Auto stops showing AnyAuto, the phone goes back to how it was.");
-        para(col, "在 ⋮ → 手机屏幕管理 中选择保持亮屏，或选择智能模式。智能模式需要安全锁屏和车机键盘。黑屏时按一次电源键，等锁屏界面出现后解锁。重新锁屏时车机可能短暂停顿，手机可能短暂亮屏。");
+        para(col, "在 ⋮ → 手机屏幕管理 中选择保持亮屏，或选择智能模式。智能模式需要安全锁屏，支持手机和车机两种键盘。黑屏时按一次电源键，等锁屏界面出现后解锁。重新锁屏时车机可能短暂停顿，手机可能短暂亮屏。");
         para(col, "In the default mode, if your screen keeps lighting up again, AnyAuto switches to 保持亮屏 to prevent flicker.");
-        para(col, "Tap a text field and the keyboard opens on the car screen. The Keyboard button opens it for the selected text field, or closes it. To type on the phone instead, choose ⋮ → Keyboard → On the phone; the phone's screen then stays on.");
+        para(col, "选择 ⋮ → Keyboard → On the phone 后，停车时先解锁手机，再在车机上选择输入框。输入完成后按电源键锁屏，智能模式会尝试恢复黑屏保活。其他模式使用手机键盘时保持亮屏。");
         para(col, "Back is the app's own Back. Apps goes to the apps grid. Close closes the app, like swiping it away in Recents. Hide gives the app the whole width; Android Auto's round bar button at the top of the car screen brings the bar back.");
         para(col, "That bar button is Android Auto's own: it floats over the app until it hides, and a tap on the screen shows it again. Beside a media card (Android Auto's split screen) the app also fills the band under that button. To keep it out of the app's way, turn off ⋮ → Full screen in the car.");
         para(col, "Video blurry on a small car screen? Choose ⋮ → Display resolution, such as 720p or 1080p. Apps then draw at that size and AnyAuto scales the picture down to the car screen, so YouTube and other video apps pick a sharper quality. Buttons and text stay the same size. Higher resolutions make the phone work harder. Car native, the default, draws at the car screen's own size.");

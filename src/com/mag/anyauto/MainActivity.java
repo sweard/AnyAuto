@@ -203,15 +203,13 @@ public final class MainActivity extends Activity implements Shell.Listener {
                             refresh();
                             return;
                         }
-                        boolean phoneKeyboard = !Prefs.keyboardOnCar(this);
                         new AlertDialog.Builder(this)
                                 .setTitle("智能模式")
                                 .setMessage("解锁时可正常使用手机。安全锁屏后，AnyAuto 会尝试恢复车机画面并关闭手机屏幕，期间可能短暂亮屏或停顿。"
                                         + "\n\n黑屏时按一次电源键，等锁屏界面出现后正常解锁。需设置安全锁屏。"
-                                        + (phoneKeyboard ? "\n\n手机键盘需要保持亮屏。启用时将切换到车机键盘。" : ""))
-                                .setPositiveButton(phoneKeyboard ? "切换并启用" : "启用", (dialog, button) -> {
+                                        + "\n\n键盘位置保持不变。使用手机键盘时，请先解锁手机，再在车机上选择输入框。")
+                                .setPositiveButton("启用", (dialog, button) -> {
                                     Prefs.setScreenMode(this, Prefs.SCREEN_SMART);
-                                    if (phoneKeyboard) Prefs.setKeyboardOnCar(this, true);
                                     Mirror.settingsChanged();
                                     refresh();
                                 })
@@ -272,12 +270,13 @@ public final class MainActivity extends Activity implements Shell.Listener {
             return true;
         }
         if (item.getItemId() == MENU_KEYBOARD) {
-            String[] choices = {"On the car screen", "On the phone (keeps screen on, pauses smart mode)"};
+            String[] choices = {"On the car screen（车机键盘）", "On the phone（手机键盘）"};
             new AlertDialog.Builder(this)
-                    .setTitle("Where the keyboard opens")
+                    .setTitle("键盘位置")
                     .setSingleChoiceItems(choices, Prefs.keyboardOnCar(this) ? 0 : 1, (d, which) -> {
                         Prefs.setKeyboardOnCar(this, which == 0);
                         Mirror.settingsChanged();
+                        refresh();
                         d.dismiss();
                     })
                     .setNegativeButton("Close", null)
