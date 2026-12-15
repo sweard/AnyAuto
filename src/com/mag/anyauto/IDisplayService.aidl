@@ -5,6 +5,7 @@ package com.mag.anyauto;
 import android.content.ComponentName;
 import android.view.MotionEvent;
 import android.view.Surface;
+import com.mag.anyauto.IPhoneLock;
 
 interface IDisplayService {
     // Shizuku convention: destroy() must use this transaction id so unbind can stop it.
@@ -82,4 +83,7 @@ interface IDisplayService {
     // (package names). It counts only on screens that ignore apps' orientation (the car's, not
     // the phone's own), and only for activities started after it is set. Returns "ok" or the error.
     String stretchApps(in String[] put, in String[] remove) = 17;
+
+    // Select smart screen management. phoneScreenOn selects either legacy mode again.
+    oneway void smartScreen(IPhoneLock lock) = 18;
 }

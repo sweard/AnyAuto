@@ -178,7 +178,13 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private int pushedW, pushedH, pushedDpi;
     private boolean pushedKeep;
     private Boolean pushedKeyboard;   // keyboard on the display (true) or on the phone (false)
-    private Boolean pushedPhoneOn;    // "Keep the phone's screen on"
+    private int pushedScreenMode = -1;
+    private final IPhoneLock phoneLock = new IPhoneLock.Stub() {
+        @Override public boolean securelyLocked() {
+            android.app.KeyguardManager km = context.getSystemService(android.app.KeyguardManager.class);
+            return km != null && km.isKeyguardLocked() && km.isDeviceLocked();
+        }
+    };
     private Boolean pushedStretch;    // "Stretch portrait apps"
     private int displayId = -1;
     private volatile ComponentName launched;
@@ -1030,8 +1036,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (s == null || !car || !pushedKeep) return;
         try {
             if (s.phoneScreenFights()) {
-                if (!Prefs.keepPhoneOn(context)) {
-                    Prefs.setKeepPhoneOn(context, true);
+                if (Prefs.screenMode(context) == Prefs.SCREEN_DARK) {
+                    Prefs.setScreenMode(context, Prefs.SCREEN_ON);
                     Log.i(TAG, "the phone does not stay dark: Keep the phone's screen on is now on");
                     applyContent(); // pushes the setting
                 }
@@ -1058,7 +1064,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             pushedOn = false;
             pushedKeep = false;
             pushedKeyboard = null;
-            pushedPhoneOn = null;
+            pushedScreenMode = -1;
             pushedStretch = null;
             displayId = -1;
             launched = null;
@@ -1109,10 +1115,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 s.keyboardHere(keyboard);
                 pushedKeyboard = keyboard;
             }
-            Boolean phoneOn = car && Prefs.keepPhoneOn(context);
-            if (!phoneOn.equals(pushedPhoneOn)) {
-                s.phoneScreenOn(phoneOn);
-                pushedPhoneOn = phoneOn;
+            int mode = car ? Prefs.screenMode(context) : Prefs.SCREEN_DARK;
+            if (mode != pushedScreenMode) {
+                if (mode == Prefs.SCREEN_SMART) s.smartScreen(phoneLock);
+                else s.phoneScreenOn(mode == Prefs.SCREEN_ON);
+                pushedScreenMode = mode;
             }
             boolean keep = screen != null || hold;
             if (car && pushedKeep != keep) {
@@ -1150,7 +1157,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      */
     private void tellDark(IDisplayService s) throws RemoteException {
         if (darkTold || Prefs.darkTold(context) >= DARK_TELL_TIMES) return;
-        if (s.phoneGroup() != 1 || Prefs.keepPhoneOn(context) || !Prefs.keyboardOnCar(context)) return;
+        if (s.phoneGroup() != 1 || Prefs.screenMode(context) != Prefs.SCREEN_DARK || !Prefs.keyboardOnCar(context)) return;
         darkTold = true;
         Prefs.addDarkTold(context);
         say("Your phone's screen is off on purpose while AnyAuto runs. It comes back when you leave AnyAuto.", true);

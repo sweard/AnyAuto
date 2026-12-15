@@ -157,8 +157,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             menu.add(0, MENU_STRETCH, 0, "Stretch portrait apps").setCheckable(true)
                     .setChecked(Prefs.stretchPortrait(this));
         }
-        menu.add(0, MENU_PHONE_ON, 1, "Keep the phone's screen on").setCheckable(true)
-                .setChecked(Prefs.keepPhoneOn(this));
+        menu.add(0, MENU_PHONE_ON, 1, "手机屏幕管理 (Phone screen)");
         menu.add(0, MENU_KEYBOARD, 2, "Keyboard");
         menu.add(0, MENU_NAV_SIDE, 3, "Navigation bar side");
         menu.add(0, MENU_RESOLUTION, 3, "Display resolution");
@@ -193,10 +192,32 @@ public final class MainActivity extends Activity implements Shell.Listener {
             return true;
         }
         if (item.getItemId() == MENU_PHONE_ON) {
-            boolean on = !item.isChecked();
-            item.setChecked(on);
-            Prefs.setKeepPhoneOn(this, on);
-            Mirror.settingsChanged();
+            String[] modes = {"默认黑屏", "保持亮屏", "智能模式（实验性）"};
+            new AlertDialog.Builder(this)
+                    .setTitle("手机屏幕管理")
+                    .setSingleChoiceItems(modes, Prefs.screenMode(this), (d, mode) -> {
+                        d.dismiss();
+                        if (mode != Prefs.SCREEN_SMART) {
+                            Prefs.setScreenMode(this, mode);
+                            Mirror.settingsChanged();
+                            refresh();
+                            return;
+                        }
+                        boolean phoneKeyboard = !Prefs.keyboardOnCar(this);
+                        new AlertDialog.Builder(this)
+                                .setTitle("智能模式")
+                                .setMessage("解锁时可正常使用手机。安全锁屏后，AnyAuto 会尝试恢复车机画面并关闭手机屏幕，期间可能短暂亮屏或停顿。"
+                                        + "\n\n黑屏时按一次电源键，等锁屏界面出现后正常解锁。需设置安全锁屏。"
+                                        + (phoneKeyboard ? "\n\n手机键盘需要保持亮屏。启用时将切换到车机键盘。" : ""))
+                                .setPositiveButton(phoneKeyboard ? "切换并启用" : "启用", (dialog, button) -> {
+                                    Prefs.setScreenMode(this, Prefs.SCREEN_SMART);
+                                    if (phoneKeyboard) Prefs.setKeyboardOnCar(this, true);
+                                    Mirror.settingsChanged();
+                                    refresh();
+                                })
+                                .setNegativeButton("取消", null).show();
+                    })
+                    .setNegativeButton("取消", null).show();
             return true;
         }
         if (item.getItemId() == MENU_FOCUS) {
@@ -251,7 +272,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             return true;
         }
         if (item.getItemId() == MENU_KEYBOARD) {
-            String[] choices = {"On the car screen", "On the phone (its screen then stays on)"};
+            String[] choices = {"On the car screen", "On the phone (keeps screen on, pauses smart mode)"};
             new AlertDialog.Builder(this)
                     .setTitle("Where the keyboard opens")
                     .setSingleChoiceItems(choices, Prefs.keyboardOnCar(this) ? 0 : 1, (d, which) -> {
@@ -333,7 +354,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         boolean onCar = Mirror.carShowing();
         if (onCar) {
             cards.addView(card(R.drawable.ic_car, "On the car screen",
-                    Prefs.phoneGroup(this) == 0 || Prefs.keepPhoneOn(this)
+                    Prefs.phoneGroup(this) == 0 || Prefs.screenMode(this) != Prefs.SCREEN_DARK || !Prefs.keyboardOnCar(this)
                             ? "The car is using the display. Try is unavailable meanwhile."
                             : "The car is using the display. The phone stays awake with its screen off. Try is unavailable meanwhile."));
         }
@@ -408,14 +429,15 @@ public final class MainActivity extends Activity implements Shell.Listener {
 
         // before the first drives: a black phone is on purpose, not a crash
         int group = Prefs.phoneGroup(this);
-        if (!onCar && group != 0 && !Prefs.keepPhoneOn(this) && !Prefs.darkNoteHidden(this)) {
+        if (!onCar && group != 0 && Prefs.screenMode(this) == Prefs.SCREEN_DARK
+                && Prefs.keyboardOnCar(this) && !Prefs.darkNoteHidden(this)) {
             View c = card(R.drawable.ic_phone_sleep,
                     group == 1 ? "The phone's screen goes dark in the car" : "The phone's screen may go dark in the car",
                     (group == 1 ? "On this phone, the car screen only runs while the phone is awake. So while"
                             : "On some phones, the car screen only runs while the phone is awake. On those, while")
                             + " the car shows AnyAuto, the phone stays awake with its screen off. That's on purpose, "
                             + "not a crash: the screen comes back when you leave AnyAuto in the car. "
-                            + "To keep it on, turn on ⋮ → Keep the phone's screen on.",
+                            + "To keep it on, choose ⋮ → 手机屏幕管理 → 保持亮屏.",
                     Ui.textButton(this, "Got it"), v -> {
                         Prefs.hideDarkNote(this);
                         refresh();

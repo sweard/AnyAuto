@@ -140,7 +140,13 @@ the ring goes into AnyAuto's bar like above. **Done** brings the usual buttons b
   phone as usual. On some (Android 17 on a Pixel, for example) the car screen would sleep with
   the phone, so AnyAuto keeps the phone awake with its screen off. That's on purpose, and the
   phone goes back to normal when you leave AnyAuto. To use the phone meanwhile, turn on
-  ⋮ → **Keep the phone's screen on**.
+  ⋮ → **手机屏幕管理 (Phone screen)** → **保持亮屏**.
+  **智能模式** (experimental) leaves an unlocked phone alone. On a shared display group,
+  after a secure lock it attempts to resume the car display and blank the phone panel.
+  Press power once while the panel is dark and wait for the lock screen to authenticate.
+  The car view may pause briefly and the phone may light up during transitions.
+  Using the phone keyboard suspends smart mode. Devices with a separate car display group
+  already let the phone sleep independently.
 - **Apps on the car screen skip the phone's lock,** like Android Auto's own apps.
 - **Some apps show black:** apps that protect their windows, such as banking apps, Netflix and
   other DRM video, and Chrome incognito tabs. YouTube works.

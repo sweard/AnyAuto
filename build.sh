@@ -23,8 +23,8 @@ JAR=$SDK/platforms/android-$COMPILE_SDK/android.jar
 
 APP_ID=com.mag.anyauto
 TARGET_SDK=35
-VERSION_CODE=18
-VERSION_NAME=0.16.2
+VERSION_CODE=19
+VERSION_NAME=0.16.3
 APK=anyauto.apk
 
 if [ "$1" = "clean" ]; then rm -rf build $APK; echo "removed build/"; exit 0; fi
@@ -72,6 +72,8 @@ $BT/aapt2 link -o build/base.apk -I $JAR --manifest build/AndroidManifest.xml \
     --auto-add-overlay $LINK_RES -R build/res.zip $ASSETS
 
 # ---- 4. AIDL (the Shizuku user-service interface), then compile app + R classes
+$BT/aidl -p "$SDK/platforms/android-$COMPILE_SDK/framework.aidl" -I src -o build/gen \
+    src/com/mag/anyauto/IPhoneLock.aidl
 $BT/aidl -p "$SDK/platforms/android-$COMPILE_SDK/framework.aidl" -I src -o build/gen \
     src/com/mag/anyauto/IDisplayService.aidl
 javac --release 17 -nowarn -Xlint:-deprecation -Xlint:-options -encoding UTF-8 \

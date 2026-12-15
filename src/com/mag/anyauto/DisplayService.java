@@ -91,6 +91,7 @@ public final class DisplayService extends IDisplayService.Stub {
     private boolean keyboardHere = true;
     // the setting "Keep the phone's screen on"
     private boolean keepPhoneOn;
+    private IPhoneLock smartLock;
     // the car shows AnyAuto (keepRunning)
     private boolean carOn;
     // the display has a display group of its own, so it keeps running while the phone sleeps
@@ -319,8 +320,16 @@ public final class DisplayService extends IDisplayService.Stub {
 
     @Override
     public synchronized void phoneScreenOn(boolean on) {
-        if (keepPhoneOn == on) return;
+        if (keepPhoneOn == on && smartLock == null) return;
+        smartLock = null;
         keepPhoneOn = on;
+        applyPhoneMode();
+    }
+
+    @Override
+    public synchronized void smartScreen(IPhoneLock lock) {
+        smartLock = lock;
+        keepPhoneOn = false;
         applyPhoneMode();
     }
 
@@ -596,7 +605,7 @@ public final class DisplayService extends IDisplayService.Stub {
                     if (!carOn) return;
                     phone = new PhonePower(context, dm(), !lit);
                 }
-                phone.setDark(!lit);
+                phone.setMode(!lit, lit ? null : smartLock);
                 phone.keep(carOn);
             }
             carLock(carOn && ownGroup);
