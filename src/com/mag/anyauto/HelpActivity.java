@@ -50,8 +50,9 @@ public final class HelpActivity extends Activity {
         }
 
         heading(col, "Cars without a touch screen");
-        para(col, "高德智能焦点（Android 11 及以上）：在 ⋮ 菜单选择此项并手动开启对应的无障碍服务。进入 ✥ 模式后，四向拨动旋钮可跳到高德的可点击控件，青色边框表示当前目标。按下确认。没有目标时仍可移动圆环。再次点击已勾选的菜单项可关闭服务。");
-        para(col, "With a rotary knob or a touchpad, select Android Auto's pan button (✥) at the bottom right and press: a ring, AnyAuto's pointer, appears. Push the knob to move it; quick pushes go further. Press the knob to click where the ring is, and press the pan button again for the next click.");
+        para(col, "高德智能焦点（Android 11 及以上）：在 ⋮ → 高德智能焦点 中启用无障碍服务。进入 ✥ 模式时优先选中搜索框，找不到时选择附近的控件。用方向键移动青色框，按下确认。再次进入时尽量恢复上次的焦点。");
+        para(col, "没有可选控件时，可在同一菜单切换到自由鼠标（白色圆环），无需关闭无障碍服务。若提示车机上没有高德窗口，请从 AnyAuto 的 Apps 重新打开高德。");
+        para(col, "In free pointer mode, select Android Auto's pan button (✥) at the bottom right and press: a ring, AnyAuto's pointer, appears. Push the knob to move it; quick pushes go further. Press the knob to click where the ring is, and press the pan button again for the next click.");
         para(col, "Push past the top or bottom edge to scroll. Push the ring into the navigation bar and it lands on a button; up and down go from button to button. The car's Back button is the app's Back, and once you have used the pointer, Android Auto's buttons include Apps too.");
         para(col, "After 10 seconds without the knob, Android Auto hides its buttons and the ring goes away. The next press of the pan button then clicks nothing; press it again to bring the ring back.");
         para(col, "No pan button? Some wireless adapters tell Android Auto that the car has a touch screen. Turn on ⋮ → Pointer buttons (knob): Android Auto's buttons get Pointer (push the knob up to reach them), which turns them into Tap, Done and four arrows. Press an arrow to move the ring (quick presses go further), then Tap to click there. An arrow at the edge scrolls, and Done brings the usual buttons back. After 10 seconds without the knob, the focus goes back to Tap.");

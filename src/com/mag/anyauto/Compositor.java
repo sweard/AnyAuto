@@ -425,8 +425,8 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
             GLES20.glViewport(nav.left, surfaceH - nav.bottom, nav.width(), nav.height());
             quadWith(program2, aPos2, aTex2, uTexM2, GLES20.GL_TEXTURE_2D, navTex, FLIP_Y);
         }
-        if (cursorShown && cursorDpi > 0) {
-            if (focusBox != null && overlayKind == NONE) {
+        if (cursorShown && cursorDpi > 0 && (focusBox == null || overlayKind == NONE)) {
+            if (focusBox != null) {
                 int stroke = Math.max(2, Math.round(3 * dpi / 160f));
                 GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
                 GLES20.glClearColor(0, 0.12f, 0.22f, 1);

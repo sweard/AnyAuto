@@ -9,8 +9,10 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
+import com.mag.anyauto.SmartFocus.Frame;
+import com.mag.anyauto.SmartFocus.Status;
+
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -22,9 +24,12 @@ public final class AmapFocusService extends AccessibilityService {
     static final String AMAP = "com.autonavi.minimap";
     private static volatile AmapFocusService active;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
-    private Future<List<FocusTarget>> pending;
+    private Future<Frame> pending;
 
-    @Override protected void onServiceConnected() { active = this; }
+    @Override protected void onServiceConnected() {
+        active = this;
+        Mirror.settingsChanged();
+    }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) { }
     @Override public void onInterrupt() { }
 
@@ -38,9 +43,9 @@ public final class AmapFocusService extends AccessibilityService {
 
     // Called only from the pointer worker. Never block it indefinitely on another app, or
     // queue up obsolete queries when a view provider is unresponsive.
-    synchronized List<FocusTarget> targets(int id, int width, int height, int dpi) {
+    synchronized Frame targets(int id, int width, int height, int dpi) {
         if (id <= Display.DEFAULT_DISPLAY || Build.VERSION.SDK_INT < 30 || active != this
-                || (pending != null && !pending.isDone())) return Collections.emptyList();
+                || (pending != null && !pending.isDone())) return new Frame(Status.BUSY);
         try {
             pending = reader.submit(() -> scan(id, width, height, dpi));
             return pending.get(180, TimeUnit.MILLISECONDS);
@@ -48,25 +53,26 @@ public final class AmapFocusService extends AccessibilityService {
             Thread.currentThread().interrupt();
         } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException
                 | java.util.concurrent.RejectedExecutionException ignored) {
-            // The window or service disappeared, or Amap is busy. Use the free pointer.
+            // The caller retries briefly without treating a timeout as a missing window.
         }
-        return Collections.emptyList();
+        return new Frame(Status.BUSY);
     }
 
-    private List<FocusTarget> scan(int id, int width, int height, int dpi) {
+    private Frame scan(int id, int width, int height, int dpi) {
         List<AccessibilityWindowInfo> windows = getWindowsOnAllDisplays().get(id);
-        if (windows == null) return Collections.emptyList();
+        if (windows == null) return new Frame(Status.MISSING);
         // Topmost application window only. Never select a button behind a dialog or keyboard.
         for (AccessibilityWindowInfo w : windows) {
-            if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) break;
+            if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) return new Frame(Status.BLOCKED);
             if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
             AccessibilityNodeInfo root = w.getRoot();
-            if (root == null || !AMAP.equals(String.valueOf(root.getPackageName()))) break;
+            if (root == null) return new Frame(Status.BUSY);
+            if (!AMAP.equals(String.valueOf(root.getPackageName()))) return new Frame(Status.BLOCKED);
             Scan scan = new Scan(width, height, dpi);
             scan.visit(root, 0);
-            return scan.boxes;
+            return new Frame(w.getId(), scan.boxes);
         }
-        return Collections.emptyList();
+        return new Frame(Status.MISSING);
     }
 
     private static final class Scan {
@@ -88,7 +94,7 @@ public final class AmapFocusService extends AccessibilityService {
                 node.getBoundsInScreen(r);
                 if (r.intersect(0, 0, width, height) && r.width() >= minSize && r.height() >= minSize
                         && r.width() * (long) r.height() < width * (long) height / 3) {
-                    boxes.add(new FocusTarget(r.left, r.top, r.right, r.bottom));
+                    boxes.add(new FocusTarget(r.left, r.top, r.right, r.bottom, node.isEditable()));
                 }
             }
             int count = node.getChildCount();

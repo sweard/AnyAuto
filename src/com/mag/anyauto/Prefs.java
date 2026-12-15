@@ -30,6 +30,7 @@ public final class Prefs {
     private static final String DARK_TOLD = "dark_told";
     private static final String CAR_KNOB = "car_knob";
     private static final String POINTER_TOLD = "pointer_told";
+    private static final String AMAP_FREE_POINTER = "amap_free_pointer";
     private static final String POINTER_BUTTONS = "pointer_buttons";
     private static final String VIRTUAL_HEIGHT = "virtual_height";
 
@@ -162,6 +163,14 @@ public final class Prefs {
     /** Forgets the knob car and the pointer hints (tests: the headless car's {@code --ez knob false}). */
     static void forgetCarKnob(Context c) {
         p(c).edit().remove(CAR_KNOB).remove(POINTER_TOLD).apply();
+    }
+
+    static boolean amapFreePointer(Context c) {
+        return p(c).getBoolean(AMAP_FREE_POINTER, false);
+    }
+
+    static void setAmapFreePointer(Context c, boolean free) {
+        p(c).edit().putBoolean(AMAP_FREE_POINTER, free).apply();
     }
 
     /**

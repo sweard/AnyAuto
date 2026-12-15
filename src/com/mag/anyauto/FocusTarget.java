@@ -6,7 +6,14 @@ import java.util.List;
 final class FocusTarget {
     final int left, top, right, bottom;
 
+    final boolean editor;
+
     FocusTarget(int l, int t, int r, int b) {
+        this(l, t, r, b, false);
+    }
+
+    FocusTarget(int l, int t, int r, int b, boolean editor) {
+        this.editor = editor;
         left = l;
         top = t;
         right = r;
@@ -21,7 +28,7 @@ final class FocusTarget {
     }
 
     boolean sameBox(FocusTarget other) {
-        return other != null && left == other.left && top == other.top
+        return other != null && editor == other.editor && left == other.left && top == other.top
                 && right == other.right && bottom == other.bottom;
     }
 

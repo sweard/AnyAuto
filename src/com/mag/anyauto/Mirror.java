@@ -167,7 +167,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private boolean pointerTold;      // this drive explained the pointer
     private float px = -1, py = -1;   // the pointer in screen-surface pixels (-1: not placed yet)
     private boolean pointerShown;
-    private FocusTarget selected;
+    private final SmartFocus focus = new SmartFocus();
+    private boolean smartPointer, focusWarned;
+    private int retryDirection = -1;
+    private final Runnable pointerClick = this::pointerClick;
+    private final Runnable refreshFocus = this::refreshFocus;
     private int lastDir = -1, streak;
     private long lastNudge;
     private float pushX, pushY;       // a touchpad finger's distance past the edge
@@ -292,6 +296,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     public void open(ComponentName c) {
         io.post(() -> {
             clearSelection();
+            focus.reset();
             app = c;
             launched = null;
             relayout(); // a hidden navigation bar goes once an app is open
@@ -350,7 +355,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                     knobFound = true;
                 }
                 showPointer(true);
-                tellPointer("Move the ring, then press to click there. Push past an edge to scroll.");
+                tellPointer(smartPointer ? "拨动旋钮移动青色焦点框，按下确认。"
+                        : "Move the ring, then press to click there. Push past an edge to scroll.");
             } else {
                 if (!panTouched && !panIdle) io.postDelayed(pointerClick, PAN_CLICK_MS);
                 else Log.d(TAG, "pan mode ended without a click (" + (panIdle ? "idle" : "touch") + ")");
@@ -378,7 +384,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 lastDir = -1;
                 wake();
                 showPointer(true);
-                tellPointer("Use the arrows to move the ring, then Tap. An arrow at the edge scrolls.");
+                tellPointer(smartPointer ? "用方向键移动青色焦点框，选择 Tap 确认。"
+                        : "Use the arrows to move the ring, then Tap. An arrow at the edge scrolls.");
             } else if (!panning) {
                 showPointer(false);
             }
@@ -415,7 +422,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (car && pushedKeep) call(s -> s.keepRunning(true));
     }
 
-    private final Runnable pointerClick = this::pointerClick;
     private final Runnable hidePointer = this::hidePointer;
     private final Runnable panIdleNow = this::panIdleNow;
 
@@ -438,19 +444,12 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** The end of pan mode: a tap where the pointer is, unless the screen went away meanwhile. */
     private void pointerClick() {
-        if (screen == null || px < 0) return;
-        if (selected != null) {
-            // The map may have changed while the user was deciding. Don't tap a stale box.
-            boolean stillThere = false;
-            for (FocusTarget t : focusTargets()) {
-                if (t.sameBox(selected)) {
-                    stillThere = true;
-                    break;
-                }
-            }
-            clearSelection();
-            if (!stillThere) {
-                say("高德界面已变化，请重新选择", false);
+        if (screen == null || !pointerShown || px < 0) return;
+        if (smartPointer) {
+            // A stale outline, a lost window or a disabled service must never become a raw tap.
+            if (!focus.canTap(readFocus())) {
+                clearSelection();
+                say("没有可确认的高德控件，请重新选择", false);
                 return;
             }
         }
@@ -465,46 +464,86 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** Shows or hides the pointer, placing it first: in the middle the first time, else where it was. */
     private void showPointer(boolean on) {
+        // While a pan press is pending, keep the original target for the final recheck.
+        if (on && io.hasCallbacks(pointerClick)) return;
         pointerShown = on;
-        if (!on) selected = null;
-        if (on) placePointer();
-        if (px >= 0) compositor.cursor(px, py, on, selectionBox());
+        io.removeCallbacks(refreshFocus);
+        if (!on) {
+            io.removeCallbacks(pointerClick);
+            focus.clear();
+            smartPointer = false;
+            compositor.cursor(px, py, false);
+            return;
+        }
+        placePointer();
+        smartPointer = app != null && AmapFocusService.AMAP.equals(app.getPackageName())
+                && AmapFocusService.current() != null && !Prefs.amapFreePointer(context);
+        if (smartPointer) {
+            focusWarned = false;
+            updateFocus(-1);
+        } else {
+            focus.clear();
+            compositor.cursor(px, py, true);
+        }
     }
 
     private void clearSelection() {
-        if (selected == null) return;
-        selected = null;
-        compositor.cursor(px, py, pointerShown);
+        io.removeCallbacks(pointerClick);
+        focus.clear();
+        io.removeCallbacks(refreshFocus);
+        if (!smartPointer) return;
+        compositor.cursor(px, py, false);
+        if (pointerShown && (panning || stepping)) {
+            retryDirection = -1;
+            io.postDelayed(refreshFocus, 320);
+        }
     }
 
-    private Rect selectionBox() {
-        if (selected == null) return null;
-        return new Rect(content.left + Math.round(selected.left / contentScale),
-                content.top + Math.round(selected.top / contentScale),
-                content.left + Math.round(selected.right / contentScale),
-                content.top + Math.round(selected.bottom / contentScale));
-    }
-
-    private java.util.List<FocusTarget> focusTargets() {
+    private SmartFocus.Frame readFocus() {
         AmapFocusService service = AmapFocusService.current();
         if (service == null || launched == null || !AmapFocusService.AMAP.equals(launched.getPackageName())
-                || screen == null || problem != null) return java.util.Collections.emptyList();
+                || screen == null || problem != null) return new SmartFocus.Frame(SmartFocus.Status.BUSY);
         return service.targets(displayId, virtualW, virtualH, virtualDpi);
     }
 
-    private boolean jumpToControl(int dir) {
-        if (!content.contains((int) px, (int) py)) return false;
-        FocusTarget target = FocusTarget.next(focusTargets(),
+    private void refreshFocus() {
+        if (smartPointer && pointerShown && screen != null && (panning || stepping)
+                && !io.hasCallbacks(pointerClick)) updateFocus(retryDirection);
+    }
+
+    // The worker serializes scans. Only poll while the user is actively pointing at Amap.
+    private void updateFocus(int dir) {
+        io.removeCallbacks(refreshFocus);
+        SmartFocus.Frame frame = readFocus();
+        retryDirection = -1;
+        if (frame.status != SmartFocus.Status.READY) {
+            boolean retry = focus.retry(frame.status);
+            if (focus.selected() == null) compositor.cursor(px, py, false);
+            if (retry) {
+                if (frame.status == SmartFocus.Status.BUSY || frame.status == SmartFocus.Status.EMPTY)
+                    retryDirection = dir;
+                io.postDelayed(refreshFocus, 180);
+            } else if (!focusWarned) {
+                focusWarned = true;
+                if (frame.status == SmartFocus.Status.MISSING)
+                    say("车机上没有高德窗口，请从 Apps 重新打开高德地图", true);
+                else if (frame.status != SmartFocus.Status.BLOCKED)
+                    say("暂未识别到高德控件，可在手机的高德智能焦点中切换自由鼠标", true);
+            }
+            return;
+        }
+        focusWarned = false;
+        FocusTarget target = focus.update(frame, virtualW, virtualH,
                 Math.round((px - content.left) * contentScale), Math.round((py - content.top) * contentScale),
                 dir == RIGHT ? 1 : dir == LEFT ? -1 : 0, dir == DOWN ? 1 : dir == UP ? -1 : 0);
-        if (target == null) return false;
-        selected = target;
         px = content.left + target.x() / contentScale;
         py = content.top + target.y() / contentScale;
-        lastDir = -1;
-        pushX = pushY = 0;
-        compositor.cursor(px, py, true, selectionBox());
-        return true;
+        Rect box = new Rect(content.left + Math.round(target.left / contentScale),
+                content.top + Math.round(target.top / contentScale),
+                content.left + Math.round(target.right / contentScale),
+                content.top + Math.round(target.bottom / contentScale));
+        compositor.cursor(px, py, true, box);
+        io.postDelayed(refreshFocus, 1000);
     }
 
     /** The pointer goes over the app and the navigation bar, a little inside the screen's edges. */
@@ -546,8 +585,10 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         boolean nudge = (dx == 0) != (dy == 0) && Math.max(Math.abs(dx), Math.abs(dy)) >= NUDGE_MIN_DP * s;
         if (nudge) {
             int dir = dx > 0 ? RIGHT : dx < 0 ? LEFT : dy > 0 ? DOWN : UP;
-            if (jumpToControl(dir)) return;
-            clearSelection();
+            if (smartPointer) {
+                updateFocus(dir);
+                return;
+            }
             long now = SystemClock.uptimeMillis();
             streak = dir == lastDir && now - lastNudge < POINTER_ACCEL_MS ? Math.min(streak + 1, POINTER_MAX_SPEED - 1) : 0;
             lastDir = dir;
@@ -566,7 +607,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             px = clamp(px + Math.signum(dx) * step, a.left, a.right - 1);
             py = clamp(py + Math.signum(dy) * step, a.top, a.bottom - 1);
         } else {
-            clearSelection();
+            if (smartPointer) return; // continuous touchpad gestures belong to free pointer mode
             float nx = px + dx, ny = py + dy;
             px = clamp(nx, a.left, a.right - 1);
             py = clamp(ny, a.top, a.bottom - 1);
@@ -696,6 +737,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 say("Can't close the app: " + (r[0].startsWith("close: ") ? r[0].substring(7) : r[0]), false);
                 return;
             }
+            showPointer(false);
+            focus.reset();
             app = null;
             launched = null;
             Prefs.clearLast(context);
@@ -814,6 +857,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (newest == this) newest = null;
         io.post(() -> {
             touch.cancel();
+            io.removeCallbacks(refreshFocus);
             IDisplayService s = pushedTo;
             if (s != null) {
                 try {
@@ -954,6 +998,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         int vd = Math.max(1, Math.round(dpi * scale));
         if (!r.equals(content) || vw != virtualW || vh != virtualH || vd != virtualDpi) {
             clearSelection();
+            focus.reset();
             content.set(r);
             contentScale = scale;
             virtualW = vw;
@@ -964,8 +1009,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             compositor.content(content, vw, vh, dpi);
             touch.area(vw, vh, vd, null);
         }
-        if (px >= 0) showPointer(pointerShown); // still inside the app and the bar
         sync();
+        if (px >= 0) showPointer(pointerShown); // still inside the app and the bar
     }
 
     /**

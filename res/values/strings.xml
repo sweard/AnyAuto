@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">AnyAuto</string>
     <string name="amap_focus_title">AnyAuto · 高德智能焦点</string>
-    <string name="amap_focus_description">在 AnyAuto 的高德地图虚拟屏上，四向拨动旋钮时读取可点击控件的位置，高亮下一个目标。按下旋钮才点击。控件信息仅在本机使用，不保存或上传。</string>
+    <string name="amap_focus_description">使用智能焦点时，读取 AnyAuto 虚拟屏上高德地图的控件位置，用青色框标出目标。四向拨动旋钮移动焦点，按下才点击。位置仅在本次会话中临时保留，不保存到文件或上传。</string>
 </resources>

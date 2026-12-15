@@ -144,7 +144,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
         MenuItem focus = menu.findItem(MENU_FOCUS);
-        if (focus != null) focus.setChecked(AmapFocusService.current() != null);
+        if (focus != null) focus.setChecked(AmapFocusService.current() != null && !Prefs.amapFreePointer(this));
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -221,16 +221,30 @@ public final class MainActivity extends Activity implements Shell.Listener {
         if (item.getItemId() == MENU_FOCUS) {
             AmapFocusService service = AmapFocusService.current();
             if (service != null) {
-                service.disableSelf();
-                item.setChecked(false);
+                new AlertDialog.Builder(this)
+                        .setTitle("高德智能焦点")
+                        .setSingleChoiceItems(new String[]{"智能焦点（青色框）", "自由鼠标（白色圆环）"},
+                                Prefs.amapFreePointer(this) ? 1 : 0, (dialog, which) -> {
+                                    Prefs.setAmapFreePointer(this, which == 1);
+                                    Mirror.settingsChanged();
+                                    dialog.dismiss();
+                                })
+                        .setNeutralButton("关闭无障碍服务", (dialog, which) -> {
+                            Prefs.setAmapFreePointer(this, true);
+                            service.disableSelf();
+                            Mirror.settingsChanged();
+                        })
+                        .setNegativeButton("取消", null).show();
             } else {
                 new AlertDialog.Builder(this)
                         .setTitle(R.string.amap_focus_title)
                         .setMessage(getString(R.string.amap_focus_description)
                                 + "\n\n需要系统无障碍权限。请在设置中手动开启「AnyAuto · 高德智能焦点」。"
-                                + "关闭或无法识别控件时，仍可使用自由指针。")
-                        .setPositiveButton("前往设置", (d, w) ->
-                                startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                                + "开启后可在这里切换智能焦点和自由鼠标。")
+                        .setPositiveButton("前往设置", (d, w) -> {
+                            Prefs.setAmapFreePointer(this, false);
+                            startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                        })
                         .setNegativeButton("取消", null)
                         .show();
             }

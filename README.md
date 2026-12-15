@@ -103,18 +103,24 @@ pointer buttons for a knob.
 ### Cars without a touch screen
 
 **高德智能焦点 / Smart focus (Android 11+)** is optional. Open the ⋮ menu and enable
-the matching accessibility service in Android settings. In pan mode, nudge the knob
-up, down, left or right to highlight a visible Amap control in cyan. Press to tap.
-The Pointer arrows work too. In Try, use the D-pad and Enter. Turn the service off
-by selecting the checked menu item again. No suitable control, an unsupported screen
-or an unavailable service leaves the original pointer movement available. Small
-touchpad movements stay continuous. Rotating the knob still controls Android Auto.
+the matching accessibility service in Android settings. Enter pan mode (✥) to highlight
+an Amap control in cyan. On a new screen AnyAuto looks for a wide search bar near
+the top, then the nearest button. Nudge the knob to move the highlight and press
+to confirm. At an edge it stays on the current control. The Pointer arrows work too.
+In Try, use the D-pad and Enter. Rotating the knob still controls Android Auto.
 
-The service requests window access to read control bounds on AnyAuto's virtual
-display for `com.autonavi.minimap`. It does not save or transmit view content.
+A short read failure triggers two retries. A tap requires a fresh match in the same
+window. If the Amap window disappears, reopen Amap from **Apps**. To move freely,
+scroll at the edge, use the navigation bar or use continuous touchpad gestures,
+choose **⋮ → 高德智能焦点 → 自由鼠标**. You can switch back without granting access again
+or turn off the accessibility service in that menu.
+
+The service reads control bounds only on AnyAuto's virtual display for
+`com.autonavi.minimap`. It remembers recent focus positions in memory during the
+session to restore focus after returning from search. No view text is stored or sent.
 
 With a rotary knob (such as BMW's iDrive) or a touchpad, select Android Auto's pan button
-(✥, bottom right) and press it. A ring appears on the app:
+(✥, bottom right) and press it. In free pointer mode a ring appears on the app:
 
 - **Move:** push the knob, or slide on the touchpad. Quick pushes the same way go further.
 - **Click:** press the knob. For the next click, press the pan button again.
