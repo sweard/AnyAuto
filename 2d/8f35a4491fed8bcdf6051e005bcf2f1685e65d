@@ -1,0 +1,29 @@
+src/com/mag/anyauto/DisplayService.java
+  s_d59e0260bb36c6::t_6670b6917cb854 311,594-595,600
+src/com/mag/anyauto/PhonePower.java
+  s_d59e0260bb36c6::t_6670b6917cb854 67,157-158
+README.md
+  s_d59e0260bb36c6::t_6670b6917cb854 148-150,193-194
+src/com/mag/anyauto/HelpActivity.java
+  s_d59e0260bb36c6::t_6670b6917cb854 37,39
+src/com/mag/anyauto/MainActivity.java
+  s_d59e0260bb36c6::t_6670b6917cb854 210-211,273,275,279
+build.sh
+  s_d59e0260bb36c6::t_6670b6917cb854 26-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2d8f35a4491fed8bcdf6051e005bcf2f1685e65d",
+  "prompts": {},
+  "sessions": {
+    "s_d59e0260bb36c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21ac7-7e82-7622-a15d-b79c7d0ddead",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "fangjian <fangjian@wondertechlabs.com>"
+    }
+  }
+}
