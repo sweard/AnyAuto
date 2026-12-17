@@ -1,6 +1,6 @@
 # AnyAuto
 
-[![Download APK](https://img.shields.io/github/v/release/GitMag/AnyAuto?label=download%20APK&logo=android&color=success)](https://github.com/GitMag/AnyAuto/releases/latest)
+[![Download APK](https://img.shields.io/github/v/release/sweard/AnyAuto?label=download%20APK&logo=android&color=success)](https://github.com/sweard/AnyAuto/releases/latest)
 [![Support on Ko-fi](https://img.shields.io/badge/support-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/forsblomdev)
 
 <p align="center"><img src="docs/icon.svg" alt="AnyAuto icon" width="128"></p>
@@ -15,10 +15,10 @@ with Simplified Chinese available for Chinese (Simplified) locales. Mirrored app
 keep their own language settings.
 
 It uses [Shizuku](https://shizuku.rikka.app/), so you don't need root or a computer in the
-car. No account, no analytics. The only thing it does online is check GitHub for a new version
-when you open it, and you can turn that off.
+car. No account, no analytics. The GitHub edition can check for updates when you open it.
+The Play edition uses Google Play for updates.
 
-**[Download the APK](https://github.com/GitMag/AnyAuto/releases/latest)** from the latest release.
+**[Download the APK](https://github.com/sweard/AnyAuto/releases/latest)** from the latest release.
 
 <p align="center"><img src="docs/screenshots/car-video.png" alt="YouTube playing Big Buck Bunny full screen on the Android Auto screen through AnyAuto, with AnyAuto's navigation bar (Back, Apps, Keyboard, Close, Hide) at the left" width="800"></p>
 
@@ -52,8 +52,10 @@ Video: <a href="https://peach.blender.org/">Big Buck Bunny</a> © Blender Founda
 
 ## Install and set up
 
-1. Download **AnyAuto-&lt;version&gt;.apk** from the
-   [latest release](https://github.com/GitMag/AnyAuto/releases/latest) on the phone.
+If you installed AnyAuto from Google Play, skip to step 3. For the GitHub edition,
+
+1. Download **AnyAuto-&lt;version&gt;-universal.apk** from the
+   [latest release](https://github.com/sweard/AnyAuto/releases/latest) on the phone.
 2. Open UnknownAuto, tap **Load APK or XAPK…**, pick the APK and tap **Install**.
 3. Start Shizuku: follow *Set up Shizuku* in
    [UnknownAuto's README](https://github.com/GitMag/UnknownAuto#set-up-shizuku-once). No
@@ -65,9 +67,16 @@ Video: <a href="https://peach.blender.org/">Big Buck Bunny</a> © Blender Founda
 
 AnyAuto's home screen shows a card whenever something still needs doing.
 
-**Updates:** when you open AnyAuto, it checks GitHub for a new release. The home screen then
-shows *AnyAuto x.y is ready*: tap **Update**, then **Install** in UnknownAuto. To turn this off,
-use ⋮ → **Check for updates automatically**.
+**Updates**
+
+- The GitHub edition checks [sweard/AnyAuto](https://github.com/sweard/AnyAuto/releases)
+  when you open it, at most once an hour. Turn off **Check for updates automatically** in
+  the ⋮ menu to use manual checks only. When the update is ready, tap **Update**, then
+  **Install** in UnknownAuto.
+- The Play edition has no in-app APK updates. Use **⋮ → View on Google Play**.
+- Both releases use `com.zole.anyauto`. Google Play signs installed APKs with its app signing
+  key. If the certificate differs from the GitHub APK, Android blocks cross-channel updates.
+  The two editions cannot be installed side by side in the same profile.
 
 ## Use
 
@@ -250,6 +259,22 @@ The desktop head unit doesn't need UnknownAuto; a plain `adb install` is enough 
 
 `src/com/mag/anyauto/` holds the phone app and the Shizuku service, `src/com/mag/anyauto/car/`
 the Android Auto side. Logs: `adb logcat -s AnyAuto AnyAuto.shell AnyAuto.car`.
+
+### Release builds
+
+Use JDK 21, Android SDK 36 and Build Tools 36.0.0. Set `JAVA_HOME` and `ANDROID_HOME`.
+Both commands use committed sources from `HEAD` and the same private signing JSON.
+Keep the key outside version control.
+
+```sh
+bash tools/build-play-aab.sh . /path/to/signing-key.json AnyAuto-0.17.1.aab
+bash tools/build-play-aab.sh --github-apk . /path/to/signing-key.json AnyAuto-0.17.1-universal.apk
+```
+
+Use the actual version name in the output filenames. For GitHub, publish the universal
+APK as `AnyAuto-<version>-universal.apk` under tag `v<version>`. The release builder
+selects the update channel before compilation. Plain `./build.sh` builds use the local
+channel with in-app updates disabled.
 
 ## Support
 

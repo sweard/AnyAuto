@@ -37,8 +37,6 @@ import java.net.URL;
  */
 final class Updater {
     private static final String TAG = "AnyAuto";
-    static final String RELEASES_API = "https://api.github.com/repos/GitMag/AnyAuto/releases/latest";
-    static final String RELEASES_PAGE = "https://github.com/GitMag/AnyAuto/releases/latest";
     private static final long MIN_INTERVAL_MS = 60 * 60 * 1000L;
     private static final String DIR = "update";
 
@@ -65,6 +63,7 @@ final class Updater {
      * when an automatic check is skipped.
      */
     static void check(Context context, boolean force, Listener done) {
+        if (UpdateChannel.CURRENT != UpdateChannel.GITHUB) return;
         Context c = context.getApplicationContext();
         if (!force && (!Prefs.autoUpdate(c)
                 || System.currentTimeMillis() - Prefs.lastUpdateCheck(c) < MIN_INTERVAL_MS)) return;
@@ -87,7 +86,7 @@ final class Updater {
 
     private static Result checkNow(Context c) throws Exception {
         Prefs.setLastUpdateCheck(c, System.currentTimeMillis());
-        JSONObject release = new JSONObject(new String(get(c, RELEASES_API), "UTF-8"));
+        JSONObject release = new JSONObject(new String(get(c, UpdateChannel.RELEASES_API), "UTF-8"));
         String version = release.getString("tag_name").replaceFirst("^[vV]", "");
         if (compare(version, installedName(c)) <= 0) {
             Log.i(TAG, "update check: " + installedName(c) + " is up to date (latest release " + version + ")");
@@ -101,14 +100,17 @@ final class Updater {
         JSONArray assets = release.getJSONArray("assets");
         for (int i = 0; i < assets.length(); i++) {
             JSONObject a = assets.getJSONObject(i);
-            if (a.getString("name").toLowerCase().endsWith(".apk")) url = a.getString("browser_download_url");
+            if (UpdateChannel.matchesAsset(version, a.getString("name"))) {
+                url = a.getString("browser_download_url");
+                break;
+            }
         }
         if (url == null) throw new IllegalStateException(c.getString(R.string.no_release_apk, version));
 
         File dir = new File(c.getCacheDir(), DIR);
         dir.mkdirs();
         File apk = new File(dir, "AnyAuto-" + version + ".apk");
-        File part = new File(dir, apk.getName() + ".part");
+        File part = new File(dir, "download.part.apk");
         download(c, url, part);
         String why = verify(c, part);
         if (why != null) {
@@ -123,7 +125,8 @@ final class Updater {
     }
 
     /** The downloaded, still-newer update, or null. */
-    static File ready(Context c) {
+    private static File ready(Context c) {
+        if (UpdateChannel.CURRENT != UpdateChannel.GITHUB) return null;
         String v = Prefs.updateVersion(c);
         if (v == null) return null;
         File apk = new File(new File(c.getCacheDir(), DIR), "AnyAuto-" + v + ".apk");
@@ -156,8 +159,9 @@ final class Updater {
     }
 
     static void openReleasePage(Activity a) {
+        if (UpdateChannel.CURRENT != UpdateChannel.GITHUB) return;
         try {
-            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_PAGE)));
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(UpdateChannel.RELEASES_PAGE)));
         } catch (ActivityNotFoundException ignored) {
         }
     }

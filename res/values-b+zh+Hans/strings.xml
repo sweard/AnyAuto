@@ -14,6 +14,8 @@
     <string name="smart_focus">智能焦点</string>
     <string name="auto_update">自动检查更新</string>
     <string name="check_updates">立即检查更新</string>
+    <string name="view_in_play">在 Google Play 中查看</string>
+    <string name="play_unavailable">无法打开 Google Play，请前往 Play 商店检查更新。</string>
     <string name="help">帮助</string>
     <string name="install_for_car">车机安装说明</string>
     <string name="screen_dark">默认黑屏</string>
@@ -195,7 +197,9 @@
     <string name="help_pointer_idle">旋钮闲置 10 秒后，Android Auto 会隐藏工具栏，圆环也会消失。此时按一次平移按钮不会触发点击，再按一次即可恢复圆环。</string>
     <string name="help_pointer_buttons">找不到平移按钮？部分无线适配器会将车机报告为触屏设备。请开启 ⋮ → 指针按钮（旋钮）。向上拨动旋钮，在 Android Auto 工具栏中选择「指针」。工具栏会显示「点击」「完成」和四个方向键。用方向键移动圆环，连续快速按可加速，按「点击」确认。到达边缘后继续按方向键可滚动。选择「完成」可恢复原来的工具栏。旋钮闲置 10 秒后，焦点会回到「点击」。</string>
     <string name="help_updates">更新</string>
-    <string name="help_check_updates">打开 AnyAuto 时，应用会在 GitHub 上检查新版本。更新就绪后，在主页点「更新」，再到 UnknownAuto 点「安装」，以保留 Android Auto 支持的安装方式。更新检查不会在后台运行。可在 ⋮ → 自动检查更新 中关闭此功能。</string>
+    <string name="help_check_updates">打开 AnyAuto 时，应用会检查 GitHub 上 sweard/AnyAuto 的新版本，每小时最多自动检查一次。更新就绪后，在主页点「更新」，再到 UnknownAuto 点「安装」。如需关闭自动检查，请取消勾选 ⋮ → 自动检查更新。</string>
+    <string name="help_setup_play">2. 使用有权访问本应用的账号，从 Google Play 安装 AnyAuto。</string>
+    <string name="help_play_updates">此版本由 Google Play 管理更新。选择 ⋮ → 在 Google Play 中查看，即可前往商店检查更新。AnyAuto 不会检查 GitHub 或下载 APK。</string>
     <string name="help_limits">使用限制</string>
     <string name="help_protected">启用窗口保护的应用或页面（如银行应用、受 DRM 保护的视频和无痕标签页）会显示黑屏。</string>
     <string name="help_lock">车机上运行的应用不受手机锁屏限制。</string>

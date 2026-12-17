@@ -28,7 +28,7 @@ public final class HelpActivity extends Activity {
 
         heading(col, getString(R.string.help_setup));
         para(col, getString(R.string.help_setup_shizuku));
-        para(col, getString(R.string.help_setup_install));
+        para(col, getString(UpdateChannel.CURRENT == UpdateChannel.PLAY ? R.string.help_setup_play : R.string.help_setup_install));
         para(col, getString(R.string.help_setup_choose));
         para(col, getString(R.string.help_setup_launch));
 
@@ -61,8 +61,10 @@ public final class HelpActivity extends Activity {
         para(col, getString(R.string.help_pointer_idle));
         para(col, getString(R.string.help_pointer_buttons));
 
-        heading(col, getString(R.string.help_updates));
-        para(col, getString(R.string.help_check_updates));
+        if (UpdateChannel.CURRENT != UpdateChannel.LOCAL) {
+            heading(col, getString(R.string.help_updates));
+            para(col, getString(UpdateChannel.CURRENT == UpdateChannel.PLAY ? R.string.help_play_updates : R.string.help_check_updates));
+        }
 
         heading(col, getString(R.string.help_limits));
         para(col, getString(R.string.help_protected));
@@ -70,12 +72,14 @@ public final class HelpActivity extends Activity {
         para(col, getString(R.string.help_lock));
         para(col, getString(R.string.help_one_display));
 
-        Button ua = Ui.textButton(this, MainActivity.unknownAutoLabel(this));
-        ua.setOnClickListener(v -> MainActivity.openUnknownAuto(this));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(16);
-        col.addView(ua, lp);
+        if (UpdateChannel.CURRENT != UpdateChannel.PLAY) {
+            Button ua = Ui.textButton(this, MainActivity.unknownAutoLabel(this));
+            ua.setOnClickListener(v -> MainActivity.openUnknownAuto(this));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(16);
+            col.addView(ua, lp);
+        }
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(col);

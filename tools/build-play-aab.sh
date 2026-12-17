@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Build the com.zole.anyauto Play test bundle from the selected AnyAuto commit.
+# Build the com.zole.anyauto Play bundle or GitHub APK from the selected AnyAuto commit.
 set -euo pipefail
 
+channel=PLAY
+if [[ ${1:-} == --github-apk ]]; then
+    channel=GITHUB
+    shift
+fi
 if [[ $# != 3 && $# != 4 ]]; then
     printf 'Usage: bash %s <AnyAuto repo> <signing-key.json> <output.aab>\n' "$0" >&2
     printf '       bash %s <AnyAuto repo> <upload.p12> [password file] <output.aab>\n' "$0" >&2
+    printf '       bash %s --github-apk <AnyAuto repo> <signing-key.json> <output.apk>\n' "$0" >&2
     exit 2
 fi
 
@@ -21,6 +27,13 @@ repo=$(absolute_path "$1")
 keystore=$(absolute_path "$2")
 output=$(absolute_path "${!#}")
 package=com.zole.anyauto
+if [[ "$channel" == GITHUB && ( "$keystore" != *.json || "$output" != *.apk ) ]]; then
+    echo 'GitHub APKs require the NS1 signing JSON and an .apk output path.' >&2
+    exit 2
+elif [[ "$channel" == PLAY && "$output" != *.aab ]]; then
+    echo 'Play bundles require an .aab output path.' >&2
+    exit 2
+fi
 upload_fingerprint=6169ac146844ffe09c685cfb19dad57dadaddb69068f363ab190f677c26a91a0
 ns1_upload_fingerprint=83719c740a0a4ae6377ddb33cbadce27c807695524dbf08202717d72c4628061
 sign_args=(-keystore "$keystore" -storetype PKCS12)
@@ -62,22 +75,32 @@ trap 'rm -rf -- "$work"' EXIT
 git -C "$repo" archive HEAD | tar -xf - -C "$work"
 cd "$work"
 
-aapt_version=9.4.1-15978811
-bundletool_version=1.18.3
-curl -fsSL --retry 2 --max-time 90 \
-    "https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/$aapt_version/aapt2-$aapt_version-$aapt_platform.jar" \
-    -o aapt2.jar
-unzip -oq aapt2.jar aapt2
-chmod u+x aapt2
-curl -fsSL --retry 2 --max-time 90 \
-    "https://github.com/google/bundletool/releases/download/$bundletool_version/bundletool-all-$bundletool_version.jar" \
-    -o bundletool.jar
+if [[ "$channel" == PLAY ]]; then
+    aapt_version=9.4.1-15978811
+    bundletool_version=1.18.3
+    curl -fsSL --retry 2 --max-time 90 \
+        "https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/$aapt_version/aapt2-$aapt_version-$aapt_platform.jar" \
+        -o aapt2.jar
+    unzip -oq aapt2.jar aapt2
+    chmod u+x aapt2
+    curl -fsSL --retry 2 --max-time 90 \
+        "https://github.com/google/bundletool/releases/download/$bundletool_version/bundletool-all-$bundletool_version.jar" \
+        -o bundletool.jar
+fi
 
-python3 - "$package" <<'PY'
+python3 - "$package" "$channel" <<'PY'
 from pathlib import Path
 import sys
+import xml.etree.ElementTree as ET
 
-package = sys.argv[1]
+package, channel = sys.argv[1:]
+source = Path('src/com/mag/anyauto/UpdateChannel.java')
+code = source.read_text()
+marker = 'static final UpdateChannel CURRENT = LOCAL;'
+if code.count(marker) != 1 or channel not in ('GITHUB', 'PLAY'):
+    raise SystemExit('Unsupported update channel configuration')
+source.write_text(code.replace(marker, f'static final UpdateChannel CURRENT = {channel};'))
+
 build_file = Path('build.sh')
 build = build_file.read_text()
 for old, new in (
@@ -101,11 +124,37 @@ for name in ('shizuku', 'files'):
     if manifest.count(old) != 1:
         raise SystemExit(f'Unsupported AnyAuto provider layout: {old}')
     manifest = manifest.replace(old, f'android:authorities="{package}.{name}"')
+if channel == 'PLAY':
+    # Only the GitHub updater needs networking and a provider for downloaded APKs.
+    android = 'http://schemas.android.com/apk/res/android'
+    ET.register_namespace('android', android)
+    root = ET.fromstring(manifest)
+    app = root.find('application')
+    for permission in root.findall('uses-permission'):
+        if permission.get(f'{{{android}}}name') == 'android.permission.INTERNET':
+            root.remove(permission)
+    for provider in app.findall('provider'):
+        if provider.get(f'{{{android}}}authorities') == f'{package}.files':
+            app.remove(provider)
+    manifest = ET.tostring(root, encoding='unicode')
 manifest_file.write_text(manifest)
 PY
 
 sh ./build.sh
-./aapt2 convert --output-format proto -o build/proto.apk build/base.apk
+if [[ "$channel" == PLAY ]] && grep -Eq 'android\.permission\.INTERNET|com\.zole\.anyauto\.files' build/manifest.txt; then
+    echo 'Unexpected APK updater permission or provider in Play build.' >&2
+    exit 1
+fi
+bt="$ANDROID_HOME/build-tools/36.0.0"
+if [[ "$channel" == GITHUB ]]; then
+    grep -qF 'android.permission.INTERNET' build/manifest.txt
+    grep -qF "$package.files" build/manifest.txt
+    unsigned=build/aligned.apk
+    signed=build/signed.apk
+else
+    unsigned=build/unsigned.aab
+    signed=build/signed.aab
+    ./aapt2 convert --output-format proto -o build/proto.apk build/base.apk
 python3 - <<'PY'
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -125,9 +174,14 @@ with ZipFile(build / 'proto.apk') as resources, ZipFile(build / 'base.zip', 'w',
             module.write(resource, f'root/{resource.relative_to(java_resources)}')
 PY
 
-java -jar bundletool.jar build-bundle --modules=build/base.zip --output=build/unsigned.aab
+    java -jar bundletool.jar build-bundle --modules=build/base.zip --output="$unsigned"
+fi
+
 if [[ "$keystore" == *.json ]]; then
-    cat > SignAab.java <<'JAVA'
+    cat > SignRelease.java <<'JAVA'
+import com.android.apksig.ApkSigner;
+import java.io.File;
+import java.security.cert.X509Certificate;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.InputStreamReader;
@@ -144,7 +198,7 @@ import java.util.List;
 import java.util.zip.ZipFile;
 import jdk.security.jarsigner.JarSigner;
 
-class SignAab {
+class SignRelease {
     public static void main(String[] args) throws Exception {
         var input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.US_ASCII));
         var modulus = new BigInteger(input.readLine());
@@ -161,6 +215,14 @@ class SignAab {
 
         var privateKey = KeyFactory.getInstance("RSA")
                 .generatePrivate(new RSAPrivateKeySpec(modulus, privateExponent));
+        if (args[0].endsWith(".apk")) {
+            var config = new ApkSigner.SignerConfig.Builder("AnyAuto", privateKey,
+                    List.of((X509Certificate) certificate)).build();
+            new ApkSigner.Builder(List.of(config))
+                    .setInputApk(new File(args[0])).setOutputApk(new File(args[1]))
+                    .setDebuggableApkPermitted(false).setV4SigningEnabled(false).build().sign();
+            return;
+        }
         var certificatePath = factory.generateCertPath(List.of(certificate));
         var signer = new JarSigner.Builder(privateKey, certificatePath).signerName("UPLOAD").build();
         try (var bundle = new ZipFile(args[0]); var signedBundle = Files.newOutputStream(Path.of(args[1]))) {
@@ -170,7 +232,7 @@ class SignAab {
 }
 JAVA
     # Pass key data by pipe so it never appears in arguments or a second file.
-    python3 - "$keystore" <<'PY' | java SignAab.java build/unsigned.aab build/signed.aab
+    python3 - "$keystore" <<'PY' | java -cp "$bt/lib/apksigner.jar" SignRelease.java "$unsigned" "$signed"
 import json
 from pathlib import Path
 import re
@@ -191,20 +253,31 @@ except (OSError, ValueError, KeyError, TypeError):
 print(*fields, sep='\n')
 PY
 else
-    jarsigner "${sign_args[@]}" -signedjar build/signed.aab build/unsigned.aab upload
+    jarsigner "${sign_args[@]}" -signedjar "$signed" "$unsigned" upload
 fi
-jarsigner -verify build/signed.aab
-key_fingerprint=$(keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile build/signed.aab |
-    awk '$1 == "SHA256:" { print $2 }' | tr -d ':' | tr '[:upper:]' '[:lower:]')
-if [[ "$key_fingerprint" != "$upload_fingerprint" ]] &&
-    [[ "$keystore" != *.json || "$key_fingerprint" != "$ns1_upload_fingerprint" ]]; then
-    printf 'The signing certificate does not match the expected AnyAuto or NS1 upload certificate.\n' >&2
-    exit 1
+
+if [[ "$channel" == GITHUB ]]; then
+    "$bt/apksigner" verify --print-certs "$signed" > build/apk-verification.txt
+    grep -Fqx "Signer #1 certificate SHA-256 digest: $ns1_upload_fingerprint" build/apk-verification.txt
+    "$bt/zipalign" -c 4 "$signed"
+    "$bt/aapt2" dump badging "$signed" > build/apk-badging.txt
+    grep -Fq "package: name='$package' " build/apk-badging.txt
+else
+    jarsigner -verify "$signed"
+    key_fingerprint=$(keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$signed" |
+        awk '$1 == "SHA256:" { print $2 }' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+    if [[ "$keystore" == *.json ]]; then
+        upload_fingerprint=$ns1_upload_fingerprint
+    fi
+    if [[ "$key_fingerprint" != "$upload_fingerprint" ]]; then
+        printf 'Unexpected Play upload certificate.\n' >&2
+        exit 1
+    fi
+    java -jar bundletool.jar validate --bundle="$signed" > build/bundle-validation.txt
+    actual_package=$(java -jar bundletool.jar dump manifest --bundle="$signed" --xpath=/manifest/@package)
+    [[ "$actual_package" == "$package" ]]
 fi
-java -jar bundletool.jar validate --bundle=build/signed.aab > build/bundle-validation.txt
-actual_package=$(java -jar bundletool.jar dump manifest --bundle=build/signed.aab --xpath=/manifest/@package)
-[[ "$actual_package" == "$package" ]]
 
 mkdir -p "$(dirname "$output")"
-(set -o noclobber; cat build/signed.aab > "$output")
+(set -o noclobber; cat "$signed" > "$output")
 printf 'Built %s\n' "$output"

@@ -21,8 +21,9 @@ public final class Prefs {
     private static final String SMART_SCREEN = "smart_screen";
     static final int SCREEN_DARK = 0, SCREEN_ON = 1, SCREEN_SMART = 2;
     private static final String AUTO_UPDATE = "auto_update";
-    private static final String UPDATE_CHECKED = "update_checked";
-    private static final String UPDATE_VERSION = "update_version";
+    // Preserve the user's opt-out, but do not reuse results cached from the upstream repo.
+    private static final String UPDATE_CHECKED = "fork_update_checked";
+    private static final String UPDATE_VERSION = "fork_update_version";
     private static final String NAV_BAR = "nav_bar";
     private static final String NAV_RIGHT = "nav_right";
     private static final String PHONE_GROUP = "phone_group";
@@ -264,7 +265,7 @@ public final class Prefs {
 
     /** Check GitHub for a new version when AnyAuto is opened (default on). */
     public static boolean autoUpdate(Context c) {
-        return p(c).getBoolean(AUTO_UPDATE, true);
+        return UpdateChannel.CURRENT == UpdateChannel.GITHUB && p(c).getBoolean(AUTO_UPDATE, true);
     }
 
     public static void setAutoUpdate(Context c, boolean on) {

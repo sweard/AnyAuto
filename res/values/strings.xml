@@ -15,6 +15,8 @@
     <string name="smart_focus">Smart focus</string>
     <string name="auto_update">Check for updates automatically</string>
     <string name="check_updates">Check for updates now</string>
+    <string name="view_in_play">View on Google Play</string>
+    <string name="play_unavailable">Couldn’t open Google Play. Check for updates in the Play Store.</string>
     <string name="help">Help</string>
     <string name="install_for_car">Install for the car</string>
     <string name="screen_dark">Keep screen off (default)</string>
@@ -196,7 +198,9 @@
     <string name="help_pointer_idle">After 10 seconds without knob input, Android Auto hides the buttons and the ring disappears. Pressing the pan button once will not click anything. Press it again to bring back the ring.</string>
     <string name="help_pointer_buttons">No pan button? Some wireless adapters report a touch screen. Enable ⋮ → Pointer buttons (knob). Push the knob up to reach the toolbar and select Pointer to show Tap, Done and four arrows. Use the arrows to move the ring and Tap to click. Quick presses move farther. At the edge, an arrow scrolls the app. Done restores the usual toolbar. After 10 seconds of inactivity, focus returns to Tap.</string>
     <string name="help_updates">Updates</string>
-    <string name="help_check_updates">When you open AnyAuto, it looks for a new version on GitHub. When one is ready, tap Update on the Home screen, then Install in UnknownAuto, so Android Auto keeps accepting AnyAuto. Nothing runs in the background. Turn it off with ⋮ → Check for updates automatically.</string>
+    <string name="help_check_updates">When you open AnyAuto, it checks sweard/AnyAuto on GitHub for updates at most once an hour. When an update is ready, tap Update on the home screen and then Install in UnknownAuto. To disable automatic checks, turn off ⋮ → Check for updates automatically.</string>
+    <string name="help_setup_play">2. Install AnyAuto from Google Play with the account that has access to this app.</string>
+    <string name="help_play_updates">Google Play manages updates for this version. Choose ⋮ → View on Google Play to check for an update. AnyAuto does not check GitHub or download APKs.</string>
     <string name="help_limits">Limits</string>
     <string name="help_protected">Apps that protect their windows (banking, DRM video, incognito tabs) show black.</string>
     <string name="help_lock">Apps on the car screen skip the phone\'s lock.</string>

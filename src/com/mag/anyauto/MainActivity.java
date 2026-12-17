@@ -39,7 +39,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     static final String UNKNOWNAUTO_RELEASES = "https://github.com/GitMag/UnknownAuto/releases/latest";
     private static final int MENU_HELP = 1, MENU_INSTALL = 2, MENU_KEYBOARD = 3, MENU_FULL = 4, MENU_PHONE_ON = 5,
             MENU_AUTO_UPDATE = 6, MENU_CHECK_UPDATE = 7, MENU_NAV_SIDE = 8, MENU_POINTER = 9, MENU_STRETCH = 10,
-            MENU_RESOLUTION = 11, MENU_FOCUS = 12;
+            MENU_RESOLUTION = 11, MENU_FOCUS = 12, MENU_PLAY = 13;
 
     private LinearLayout cards;
     private TextView section, sectionCount;
@@ -127,7 +127,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         }, "anyauto-apps").start();
         refresh();
         // only here, while AnyAuto is open; skipped when turned off or checked within the hour
-        Updater.check(this, false, r -> refresh());
+        if (UpdateChannel.CURRENT == UpdateChannel.GITHUB) Updater.check(this, false, r -> refresh());
     }
 
     @Override
@@ -167,11 +167,15 @@ public final class MainActivity extends Activity implements Shell.Listener {
         if (Build.VERSION.SDK_INT >= 30) {
             menu.add(0, MENU_FOCUS, 3, R.string.smart_focus);
         }
-        menu.add(0, MENU_AUTO_UPDATE, 4, R.string.auto_update).setCheckable(true)
-                .setChecked(Prefs.autoUpdate(this));
-        menu.add(0, MENU_CHECK_UPDATE, 5, R.string.check_updates);
+        if (UpdateChannel.CURRENT == UpdateChannel.GITHUB) {
+            menu.add(0, MENU_AUTO_UPDATE, 4, R.string.auto_update).setCheckable(true)
+                    .setChecked(Prefs.autoUpdate(this));
+            menu.add(0, MENU_CHECK_UPDATE, 5, R.string.check_updates);
+        } else if (UpdateChannel.CURRENT == UpdateChannel.PLAY) {
+            menu.add(0, MENU_PLAY, 5, R.string.view_in_play);
+        }
         menu.add(0, MENU_HELP, 6, R.string.help);
-        menu.add(0, MENU_INSTALL, 7, R.string.install_for_car);
+        if (UpdateChannel.CURRENT != UpdateChannel.PLAY) menu.add(0, MENU_INSTALL, 7, R.string.install_for_car);
         return true;
     }
 
@@ -236,13 +240,26 @@ public final class MainActivity extends Activity implements Shell.Listener {
             }
             return true;
         }
-        if (item.getItemId() == MENU_AUTO_UPDATE) {
+        if (item.getItemId() == MENU_PLAY && UpdateChannel.CURRENT == UpdateChannel.PLAY) {
+            Intent page = new Intent(Intent.ACTION_VIEW, Uri.parse(UpdateChannel.PLAY_PAGE));
+            try {
+                startActivity(page.setPackage("com.android.vending"));
+            } catch (ActivityNotFoundException e) {
+                try {
+                    startActivity(page.setPackage(null));
+                } catch (ActivityNotFoundException ignored) {
+                    android.widget.Toast.makeText(this, R.string.play_unavailable, android.widget.Toast.LENGTH_LONG).show();
+                }
+            }
+            return true;
+        }
+        if (item.getItemId() == MENU_AUTO_UPDATE && UpdateChannel.CURRENT == UpdateChannel.GITHUB) {
             boolean on = !item.isChecked();
             item.setChecked(on);
             Prefs.setAutoUpdate(this, on);
             return true;
         }
-        if (item.getItemId() == MENU_CHECK_UPDATE) {
+        if (item.getItemId() == MENU_CHECK_UPDATE && UpdateChannel.CURRENT == UpdateChannel.GITHUB) {
             android.widget.Toast.makeText(this, getString(R.string.update_checking), android.widget.Toast.LENGTH_SHORT).show();
             Updater.check(this, true, r -> {
                 String m = r.error != null ? getString(R.string.update_failed, r.error)
@@ -394,7 +411,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             cards.addView(c);
         }
         long version = versionCode();
-        if (!installedForCar(this) && !Prefs.installCardHidden(this, version)) {
+        if (UpdateChannel.CURRENT != UpdateChannel.PLAY && !installedForCar(this) && !Prefs.installCardHidden(this, version)) {
             View c = card(R.drawable.ic_car, getString(R.string.not_installed_for_car), getString(R.string.install_info),
                     Ui.filled(this, unknownAutoLabel(this)), v -> openUnknownAuto(this));
             Button hide = Ui.textButton(this, getString(R.string.hide));
