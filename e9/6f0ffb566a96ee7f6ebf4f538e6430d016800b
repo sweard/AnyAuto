@@ -1,0 +1,46 @@
+README.md
+  s_d59e0260bb36c6::t_5ff42c0c22b032 3,18-19,21,55-58,70-79,263-277
+  s_d59e0260bb36c6::t_3eda01d4575b4f 278
+src/com/mag/anyauto/HelpActivity.java
+  s_d59e0260bb36c6::t_0d56e732632389 31,64,66,75
+  s_d59e0260bb36c6::t_d116ffceb1c38a 65,67,76-82
+tools/build-play-aab.sh
+  s_d59e0260bb36c6::t_5cf9485fc31444 94,128-139,145-147
+  s_d59e0260bb36c6::t_3460ccc049dd10 2,5-9,13,30-36,78-91,96-102,127,144,148-157,177-179,181-184,201,218-225,235,256,258-278,282
+  s_d59e0260bb36c6::t_dd2708eb15f76b 95
+res/values/strings.xml
+  s_d59e0260bb36c6::t_5cf9485fc31444 18-19,201-203
+src/com/mag/anyauto/MainActivity.java
+  s_d59e0260bb36c6::t_0d56e732632389 130,170,174,178,243,256,262,414
+  s_d59e0260bb36c6::t_d116ffceb1c38a 42,171-173,175-176,244-252,255
+  s_d59e0260bb36c6::t_32f3db51a77ef4 253-254
+src/com/mag/anyauto/UpdateChannel.java
+  s_d59e0260bb36c6::t_536b2a89033955 1-2,4-6,8-9,11-15
+  s_d59e0260bb36c6::t_0d56e732632389 3,7,10
+res/values-b+zh+Hans/strings.xml
+  s_d59e0260bb36c6::t_5cf9485fc31444 17-18,200-202
+tests/UpdateChannelTest.java
+  s_d59e0260bb36c6::t_cafa47def3286d 1-17
+src/com/mag/anyauto/Updater.java
+  s_d59e0260bb36c6::t_536b2a89033955 89,103-106,113,128,164
+  s_d59e0260bb36c6::t_0d56e732632389 66,129,162
+src/com/mag/anyauto/Prefs.java
+  s_d59e0260bb36c6::t_536b2a89033955 24-26
+  s_d59e0260bb36c6::t_0d56e732632389 268
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e96f0ffb566a96ee7f6ebf4f538e6430d016800b",
+  "prompts": {},
+  "sessions": {
+    "s_d59e0260bb36c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21ac7-7e82-7622-a15d-b79c7d0ddead",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "fangjian <fangjian@wondertechlabs.com>"
+    }
+  }
+}
