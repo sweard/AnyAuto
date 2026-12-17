@@ -63,7 +63,7 @@ final class FocusRecovery {
             });
         }
         main.postDelayed(() -> {
-            if (wanted(c)) Toast.makeText(c, "智能焦点未连接，请在手机无障碍设置中重新开启",
+            if (wanted(c)) Toast.makeText(c, c.getString(R.string.focus_reconnect),
                     Toast.LENGTH_LONG).show();
         }, 3000);
     }

@@ -485,8 +485,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                     knobFound = true;
                 }
                 showPointer(true);
-                tellPointer(smartPointer ? "拨动旋钮移动青色焦点框，按下确认。"
-                        : "Move the ring, then press to click there. Push past an edge to scroll.");
+                tellPointer(smartPointer ? context.getString(R.string.knob_focus)
+                        : context.getString(R.string.knob_pointer));
             } else {
                 if (!panTouched && !panIdle) io.postDelayed(pointerClick, PAN_CLICK_MS);
                 else Log.d(TAG, "pan mode ended without a click (" + (panIdle ? "idle" : "touch") + ")");
@@ -515,8 +515,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 lastDir = -1;
                 wake();
                 showPointer(true);
-                tellPointer(smartPointer ? "用方向键移动青色焦点框，选择 Tap 确认。"
-                        : "Use the arrows to move the ring, then Tap. An arrow at the edge scrolls.");
+                tellPointer(smartPointer ? context.getString(R.string.arrows_focus)
+                        : context.getString(R.string.arrows_pointer));
             } else if (!panning) {
                 showPointer(false);
             }
@@ -593,7 +593,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             boolean valid = confirmationValid(expected);
             showPointer(false);
             if (valid) tap(px, py);
-            else say("控件已变化，请重新选择", false);
+            else say(context.getString(R.string.control_changed), false);
         });
     }
 
@@ -613,21 +613,21 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private void pointerClick() {
         if (screen == null || !pointerShown || px < 0 || owner != this || hold || problem != null) return;
         if (pointerMode != focusMode() || needsMove) {
-            say("请移动指针后再确认", false);
+            say(context.getString(R.string.move_pointer), false);
             return;
         }
         if (smartPointer) {
             // A stale outline, a lost window or a disabled service must never become a raw tap.
             if (!focus.canTap(readFocus())) {
                 clearSelection();
-                say("没有可确认的控件，请重新选择", false);
+                say(context.getString(R.string.no_control), false);
                 return;
             }
         } else if (pointerMode == FocusMode.AUTO && AmapFocusService.current() != null
                 && !pointerMode.allowFallback(readFocus().status)) {
             // The page may have acquired controls while the free pointer was moving.
             showPointer(true);
-            say("界面已变化，请重新选择", false);
+            say(context.getString(R.string.screen_changed), false);
             return;
         }
         Log.d(TAG, "pointer click " + Math.round(px) + "," + Math.round(py));
@@ -745,11 +745,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             } else if (!focusWarned) {
                 focusWarned = true;
                 if (AmapFocusService.current() == null)
-                    say("智能焦点未连接，请在手机上开启无障碍服务", true);
+                    say(context.getString(R.string.focus_unavailable), true);
                 else if (frame.status == SmartFocus.Status.MISSING)
-                    say("未找到应用窗口，请从 Apps 重新打开应用", true);
+                    say(context.getString(R.string.window_missing), true);
                 else if (frame.status != SmartFocus.Status.BLOCKED)
-                    say("暂未识别到控件，可在手机上切换自由鼠标", true);
+                    say(context.getString(R.string.focus_missing), true);
             }
             return;
         }
@@ -959,7 +959,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             Log.i(TAG, "close " + (was == null ? "-" : was.flattenToShortString()) + ": " + r[0]);
             if (r[0] == null) return; // no service: nothing is shown anyway
             if (!"ok".equals(r[0]) && !"none".equals(r[0])) {
-                say("Can't close the app: " + (r[0].startsWith("close: ") ? r[0].substring(7) : r[0]), false);
+                String reason = r[0].startsWith("close: ") ? r[0].substring(7) : r[0];
+                say(context.getString(R.string.close_failed, displayError(reason)), false);
                 return;
             }
             showPointer(false);
@@ -1044,20 +1045,43 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         });
     }
 
+    // Keep the display service protocol locale-independent. Localize known failures here.
+    private String displayError(String reason) {
+        if (reason == null) return "";
+        if ("no display".equals(reason)) return context.getString(R.string.no_display);
+        if (reason.startsWith("display: ")) return reason.substring("display: ".length());
+        if (reason.startsWith("start ")) return reason.substring("start ".length());
+        if (reason.startsWith("no usable startActivity on "))
+            return context.getString(R.string.missing_start, reason.substring("no usable startActivity on ".length()));
+        if (reason.startsWith("no usable getTasks on "))
+            return context.getString(R.string.missing_tasks, reason.substring("no usable getTasks on ".length()));
+        return reason;
+    }
+
     /** A short message for the keyboard button's answer, or null when the screen says enough. */
-    public static String keyboardMessage(String r) {
+    public String keyboardMessage(String r) {
         if (r == null) return null;
         switch (r) {
             case "shown":
             case "hidden":
                 return null;
             case "no field":
-                return "Tap a text field first";
+                return context.getString(R.string.choose_field);
             case "old android":
-                return "The keyboard button needs Android 11 or newer";
+                return context.getString(R.string.keyboard_min_version);
             default:
-                return "Keyboard: " + (r.startsWith("error: ") ? r.substring(7) : r);
+                String reason = r.startsWith("error: ") ? r.substring(7) : r;
+                return context.getString(R.string.keyboard_error, displayError(reason));
         }
+    }
+
+    /** Redraw the cached text without interrupting the virtual display or the current app. */
+    public void refreshLanguage() {
+        io.post(() -> {
+            compositor.refreshLabels();
+            if (pushedTo == null) setProblem(shellProblem(Shell.state()));
+            else updateOverlay(problem);
+        });
     }
 
     /** A setting changed (keyboard, full screen, phone screen, pointer buttons, stretch, display resolution): the current Mirror applies it now. */
@@ -1497,9 +1521,9 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 pushedDpi = d;
                 if (displayId < 0) {
                     setProblem(Shell.rootOnOldAndroid()
-                            ? new Problem("Shizuku runs as root",
-                                    "On Android 13 and older, start Shizuku with Wireless debugging instead.")
-                            : new Problem("Can't make the car display", s.lastError()));
+                            ? new Problem(context.getString(R.string.shizuku_root),
+                                    context.getString(R.string.shizuku_wireless))
+                            : new Problem(context.getString(R.string.display_failed), displayError(s.lastError())));
                     return;
                 }
                 pushedKeyboard = null; // a new display, or a new size: say it again
@@ -1533,7 +1557,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             if (app != null && !app.equals(launched)) {
                 String r = s.launch(app);
                 if (!"ok".equals(r)) {
-                    setProblem(new Problem("Can't open " + label(app), r + ". Try again from Apps."));
+                    setProblem(new Problem(context.getString(R.string.open_failed, label(app)),
+                            context.getString(R.string.retry_apps, displayError(r))));
                     return;
                 }
                 launched = app;
@@ -1545,7 +1570,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         } catch (DeadObjectException e) {
             lost(s);
         } catch (RemoteException e) {
-            setProblem(new Problem("Can't reach the display service", String.valueOf(e)));
+            setProblem(new Problem(context.getString(R.string.display_unreachable), String.valueOf(e)));
         }
     }
 
@@ -1559,7 +1584,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (s.phoneGroup() != 1 || Prefs.screenMode(context) != Prefs.SCREEN_DARK || !Prefs.keyboardOnCar(context)) return;
         darkTold = true;
         Prefs.addDarkTold(context);
-        say("Your phone's screen is off on purpose while AnyAuto runs. It comes back when you leave AnyAuto.", true);
+        say(context.getString(R.string.screen_dark_notice), true);
     }
 
     private String label(ComponentName c) {
@@ -1611,27 +1636,29 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             // the car shows the text in its own message box; the phone preview has only this
             compositor.overlay(Compositor.PROBLEM, p.title, car ? null : p.text);
         } else if (pushedTo == null && Shell.state() == Shell.State.CONNECTING) {
-            compositor.overlay(Compositor.CONNECTING, "Connecting to Shizuku…", null);
+            compositor.overlay(Compositor.CONNECTING, context.getString(R.string.shizuku_connecting), null);
         } else if (app == null) {
-            compositor.overlay(Compositor.IDLE, "No app open", car ? "Choose Apps to open one" : null);
+            compositor.overlay(Compositor.IDLE, context.getString(R.string.no_app_open), car ? context.getString(R.string.open_from_apps) : null);
         } else {
             compositor.overlay(Compositor.NONE, null, null);
         }
     }
 
     /** The car's and the phone's wording for a Shizuku state (no problem while connecting). */
-    static Problem shellProblem(Shell.State st) {
+    private Problem shellProblem(Shell.State st) {
         switch (st) {
             case NO_SHIZUKU:
-                return new Problem("Shizuku isn't installed", "Install Shizuku on the phone, then start it.");
+                return new Problem(context.getString(R.string.shizuku_missing), context.getString(R.string.install_shizuku));
             case NOT_RUNNING: {
                 String name = Shell.managerLabel();
-                return new Problem(name + " isn't running", "Start it in " + name + " on the phone.");
+                return new Problem(context.getString(R.string.manager_stopped, name),
+                        context.getString(R.string.start_manager_phone, name));
             }
             case OLD_SHIZUKU:
-                return new Problem("Shizuku is too old", "Update Shizuku on the phone.");
+                return new Problem(context.getString(R.string.shizuku_old), context.getString(R.string.update_shizuku_phone));
             case NO_PERMISSION:
-                return new Problem("AnyAuto isn't allowed in " + Shell.managerLabel(), "Open AnyAuto on the phone and tap Allow.");
+                return new Problem(context.getString(R.string.manager_denied, Shell.managerLabel()),
+                        context.getString(R.string.allow_phone));
             default:
                 return null;
         }

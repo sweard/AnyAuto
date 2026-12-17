@@ -10,6 +10,10 @@ Settings, or anything else with a launcher icon. You don't change the apps. AnyA
 on a car-sized virtual display and draws it onto the car screen. Touch screens work as you'd
 expect, and cars with a rotary knob or a touchpad get a pointer.
 
+AnyAuto follows the phone’s system language on both screens. The default is English,
+with Simplified Chinese available for Chinese (Simplified) locales. Mirrored apps
+keep their own language settings.
+
 It uses [Shizuku](https://shizuku.rikka.app/), so you don't need root or a computer in the
 car. No account, no analytics. The only thing it does online is check GitHub for a new version
 when you open it, and you can turn that off.
@@ -102,16 +106,16 @@ pointer buttons for a knob.
 
 ### Cars without a touch screen
 
-**智能焦点 / Smart focus (Android 11+)**. Choose the global mode in **⋮ → 智能焦点**.
+**Smart focus (Android 11+)**. Choose the global mode in **⋮ → Smart focus**.
 The mode button next to each chosen app overrides it for that package. Select
-**跟随全局** to inherit future changes. An existing free-pointer choice for Amap
+**Follow global setting** to inherit future changes. An existing free-pointer choice for Amap
 is retained as an override. Enable the accessibility service in Android settings
 to use control selection.
 
-* **自动** (default) prefers the cyan outline. It uses the white ring when the
+* **Auto** (default) prefers the cyan outline. It uses the white ring when the
   service is disconnected or the app window has no usable controls after retries.
-* **智能焦点** uses only the outline. If no target is found, pressing won't tap.
-* **自由鼠标** uses only the ring and skips control scanning.
+* **Smart focus** uses only the outline. If no target is found, pressing won't tap.
+* **Free pointer** uses only the ring and skips control scanning.
 
 Enter pan mode (✥) to highlight the nearest control. Amap alone gives priority
 to its search bar, including in a landscape side panel, and avoids starting
@@ -125,7 +129,7 @@ before tapping search. It retries once if the same editor still has focus and
 the keyboard hasn't appeared. On Android 17+ switching keyboard location can
 briefly interrupt the picture while AnyAuto recreates the virtual display.
 
-After 10 seconds of inactivity in pan mode, the car toolbar offers **确认** for
+After 10 seconds of inactivity in pan mode, the car toolbar offers **Confirm** for
 up to 20 more seconds. This action checks the window and control bounds again.
 Leaving pan mode alone after the timeout does not click anything. If the outline
 disappears, select the control again.
@@ -141,7 +145,7 @@ in Android settings.
 A short read failure triggers two retries. A highlighted target must still match
 in the same window at confirmation. If the window disappears, reopen the app from **Apps**. To move freely,
 scroll at the edge, use the navigation bar or use continuous touchpad gestures,
-choose **自由鼠标**. You can switch back without granting access again
+choose **Free pointer**. You can switch back without granting access again
 or turn off the accessibility service in that menu.
 
 The service reads control bounds on demand only for the current app on AnyAuto's
@@ -176,8 +180,8 @@ the ring goes into AnyAuto's bar like above. **Done** brings the usual buttons b
   phone as usual. On some (Android 17 on a Pixel, for example) the car screen would sleep with
   the phone, so AnyAuto keeps the phone awake with its screen off. That's on purpose, and the
   phone goes back to normal when you leave AnyAuto. To use the phone meanwhile, turn on
-  ⋮ → **手机屏幕管理 (Phone screen)** → **保持亮屏**.
-  **智能模式** (experimental) leaves an unlocked phone alone. On a shared display group,
+  ⋮ → **Phone screen** → **Keep screen on**.
+  **Smart mode** (experimental) leaves an unlocked phone alone. On a shared display group,
   after a secure lock it attempts to resume the car display and blank the phone panel.
   Press power once while the panel is dark and wait for the lock screen to authenticate.
   The car view may pause briefly and the phone may light up during transitions.

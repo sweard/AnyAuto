@@ -24,7 +24,7 @@ JAR=$SDK/platforms/android-$COMPILE_SDK/android.jar
 APP_ID=com.mag.anyauto
 TARGET_SDK=35
 VERSION_CODE=22
-VERSION_NAME=0.17
+VERSION_NAME=0.17.1
 APK=anyauto.apk
 
 if [ "$1" = "clean" ]; then rm -rf build $APK; echo "removed build/"; exit 0; fi
