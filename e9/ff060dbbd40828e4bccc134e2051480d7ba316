@@ -1,0 +1,44 @@
+src/com/mag/anyauto/IDisplayService.aidl
+  s_d59e0260bb36c6::t_0b39e7f4713f6a 80-83
+src/com/mag/anyauto/MainActivity.java
+  s_d59e0260bb36c6::t_0b39e7f4713f6a 120,519
+res/values/smart_focus.xml
+  s_d59e0260bb36c6::t_0b39e7f4713f6a 5-6
+src/com/mag/anyauto/Mirror.java
+  s_d59e0260bb36c6::t_0b39e7f4713f6a 240,353,1087-1089
+  s_d59e0260bb36c6::t_99a52df28845b2 1090-1091
+src/com/mag/anyauto/FocusRecovery.java
+  s_d59e0260bb36c6::t_ec64eedb42d621 8,11,27,37
+  s_d59e0260bb36c6::t_0b39e7f4713f6a 1-7,9-10,12-26,28-36,38-75
+src/com/mag/anyauto/FocusSwitch.java
+  s_d59e0260bb36c6::t_0b39e7f4713f6a 1-31,34-38
+  s_d59e0260bb36c6::t_ec64eedb42d621 32-33
+src/com/mag/anyauto/Prefs.java
+  s_d59e0260bb36c6::t_0b39e7f4713f6a 181-188
+src/com/mag/anyauto/DisplayService.java
+  s_d59e0260bb36c6::t_0b39e7f4713f6a 20,29-30,43,46-47,52,131-178
+  s_d59e0260bb36c6::t_97708457f322cc 179
+src/com/mag/anyauto/Shell.java
+  s_d59e0260bb36c6::t_0b39e7f4713f6a 35,64-67
+tests/FocusSwitchTest.java
+  s_d59e0260bb36c6::t_ec64eedb42d621 8,22,24,28,30-37,40,50,55,57-75,79,86
+  s_d59e0260bb36c6::t_0b39e7f4713f6a 1-7,9-21,23,25-27,29,38-39,41-49,51-54,56,76-78,80-85,87-91
+README.md
+  s_d59e0260bb36c6::t_ec64eedb42d621 146-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e9ff060dbbd40828e4bccc134e2051480d7ba316",
+  "prompts": {},
+  "sessions": {
+    "s_d59e0260bb36c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21ac7-7e82-7622-a15d-b79c7d0ddead",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "fangjian <fangjian@wondertechlabs.com>"
+    }
+  }
+}
