@@ -102,10 +102,20 @@ pointer buttons for a knob.
 
 ### Cars without a touch screen
 
-**高德智能焦点 / Smart focus (Android 11+)** is optional. Open the ⋮ menu and enable
-the matching accessibility service in Android settings. Enter pan mode (✥) to highlight
-an Amap control in cyan. On a new screen AnyAuto looks for a wide search bar near
-the top, including a landscape side panel, then the nearest button. Nudge the knob to move the highlight and press
+**智能焦点 / Smart focus (Android 11+)**. Choose the global mode in **⋮ → 智能焦点**.
+The mode button next to each chosen app overrides it for that package. Select
+**跟随全局** to inherit future changes. An existing free-pointer choice for Amap
+is retained as an override. Enable the accessibility service in Android settings
+to use control selection.
+
+* **自动** (default) prefers the cyan outline. It uses the white ring when the
+  service is disconnected or the app window has no usable controls after retries.
+* **智能焦点** uses only the outline. If no target is found, pressing won't tap.
+* **自由鼠标** uses only the ring and skips control scanning.
+
+Enter pan mode (✥) to highlight the nearest control. Amap alone gives priority
+to its search bar, including in a landscape side panel, and avoids starting
+on the divider. Nudge the knob to move the highlight and press
 to confirm. At an edge it stays on the current control. The Pointer arrows work too.
 In Try, use the D-pad and Enter. Rotating the knob still controls Android Auto.
 
@@ -121,22 +131,23 @@ Leaving pan mode alone after the timeout does not click anything. If the outline
 disappears, select the control again.
 
 Recovery is automatic while smart focus is enabled. On phone app start, car connection
-or opening Amap, AnyAuto waits three seconds for Android to bind the service.
+or opening an app using focus, AnyAuto waits three seconds for Android to bind the service.
 If it is still enabled but disconnected, Shizuku can temporarily remove and
 restore this installation's service in the enabled accessibility services list.
 Recovery skips free pointer mode and disabled services. If the system refuses
 the restore or the list changes during recovery, manually re-enable the service
 in Android settings.
 
-A short read failure triggers two retries. A tap requires a fresh match in the same
-window. If the Amap window disappears, reopen Amap from **Apps**. To move freely,
+A short read failure triggers two retries. A highlighted target must still match
+in the same window at confirmation. If the window disappears, reopen the app from **Apps**. To move freely,
 scroll at the edge, use the navigation bar or use continuous touchpad gestures,
-choose **⋮ → 高德智能焦点 → 自由鼠标**. You can switch back without granting access again
+choose **自由鼠标**. You can switch back without granting access again
 or turn off the accessibility service in that menu.
 
-The service reads control bounds only on AnyAuto's virtual display for
-`com.autonavi.minimap`. It remembers recent focus positions in memory during the
-session to restore focus after returning from search. No view text is stored or sent.
+The service reads control bounds on demand only for the current app on AnyAuto's
+virtual display. It skips password nodes. Only Amap checks for a phone keyboard
+window, without reading its controls. Focus positions stay in memory and are
+cleared on app changes. No view text is stored or sent.
 
 With a rotary knob (such as BMW's iDrive) or a touchpad, select Android Auto's pan button
 (✥, bottom right) and press it. In free pointer mode a ring appears on the app:

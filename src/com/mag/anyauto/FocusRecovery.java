@@ -18,8 +18,10 @@ final class FocusRecovery {
     private static long nextAttempt;
 
     private static boolean wanted(Context c) {
-        return Build.VERSION.SDK_INT >= 30 && !Prefs.amapFreePointer(c)
-                && AmapFocusService.current() == null;
+        if (Build.VERSION.SDK_INT < 30 || AmapFocusService.current() != null) return false;
+        ComponentName displayed = Mirror.displayedApp();
+        return displayed == null ? Prefs.needsFocus(c)
+                : Prefs.focus(c, displayed.getPackageName()) != FocusMode.FREE;
     }
 
     static void check(Context context) {
@@ -61,7 +63,7 @@ final class FocusRecovery {
             });
         }
         main.postDelayed(() -> {
-            if (wanted(c)) Toast.makeText(c, "高德智能焦点未连接，请在手机无障碍设置中重新开启",
+            if (wanted(c)) Toast.makeText(c, "智能焦点未连接，请在手机无障碍设置中重新开启",
                     Toast.LENGTH_LONG).show();
         }, 3000);
     }

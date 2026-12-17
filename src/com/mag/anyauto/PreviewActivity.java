@@ -231,7 +231,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         ComponentName current = mirror == null ? null : mirror.currentApp();
-        if (!blocked && !directOn && current != null && AmapFocusService.AMAP.equals(current.getPackageName())) {
+        if (!blocked && !directOn && current != null) {
             int key = event.getKeyCode();
             int dir = switch (key) {
                 case KeyEvent.KEYCODE_DPAD_UP -> Mirror.UP;

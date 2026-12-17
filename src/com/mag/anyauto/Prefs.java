@@ -31,6 +31,7 @@ public final class Prefs {
     private static final String CAR_KNOB = "car_knob";
     private static final String POINTER_TOLD = "pointer_told";
     private static final String AMAP_FREE_POINTER = "amap_free_pointer";
+    private static final String FOCUS = "focus_mode";
     private static final String POINTER_BUTTONS = "pointer_buttons";
     private static final String VIRTUAL_HEIGHT = "virtual_height";
 
@@ -165,12 +166,29 @@ public final class Prefs {
         p(c).edit().remove(CAR_KNOB).remove(POINTER_TOLD).apply();
     }
 
-    static boolean amapFreePointer(Context c) {
-        return p(c).getBoolean(AMAP_FREE_POINTER, false);
+    static FocusMode appFocus(Context c, String pkg) {
+        SharedPreferences prefs = p(c);
+        boolean legacyFree = AmapFocusService.AMAP.equals(pkg) && prefs.getBoolean(AMAP_FREE_POINTER, false);
+        return FocusMode.read(prefs.getString(FOCUS + "." + pkg, null), legacyFree ? FocusMode.FREE : null);
     }
 
-    static void setAmapFreePointer(Context c, boolean free) {
-        p(c).edit().putBoolean(AMAP_FREE_POINTER, free).apply();
+    static FocusMode focus(Context c, String pkg) {
+        FocusMode override = pkg == null ? null : appFocus(c, pkg);
+        return override != null ? override : FocusMode.read(p(c).getString(FOCUS, null), FocusMode.AUTO);
+    }
+
+    static void setFocus(Context c, String pkg, FocusMode mode) {
+        SharedPreferences.Editor edit = p(c).edit();
+        if (AmapFocusService.AMAP.equals(pkg)) edit.remove(AMAP_FREE_POINTER);
+        edit.putString(pkg == null ? FOCUS : FOCUS + "." + pkg, mode == null ? null : mode.name()).apply();
+    }
+
+    static boolean needsFocus(Context c) {
+        if (focus(c, null) != FocusMode.FREE) return true;
+        for (ComponentName app : carAppComponents(c)) {
+            if (focus(c, app.getPackageName()) != FocusMode.FREE) return true;
+        }
+        return false;
     }
 
     /**

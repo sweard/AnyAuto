@@ -72,6 +72,9 @@ final class SmartFocus {
     }
 
     private final List<Position> history = new ArrayList<>();
+    private final boolean amap;
+
+    SmartFocus(boolean amap) { this.amap = amap; }
     private int window = -1;
     private int pageWidth, pageHeight;
     private int failures;
@@ -92,7 +95,7 @@ final class SmartFocus {
 
     boolean canTap(Frame fresh) {
         return selected != null && window == fresh.window && fresh.match(selected) != null
-                && history.get(0).matches(window, searchBar(fresh, pageWidth, pageHeight));
+                && history.get(0).matches(window, amap ? searchBar(fresh, pageWidth, pageHeight) : null);
     }
 
     // A stale template must never confirm a different control, even within the same window.
@@ -150,13 +153,13 @@ final class SmartFocus {
         failures = 0;
         pageWidth = width;
         pageHeight = height;
-        FocusTarget search = searchBar(frame, width, height);
+        FocusTarget search = amap ? searchBar(frame, width, height) : null;
         FocusTarget nearest = null;
         long distance = Long.MAX_VALUE;
         for (FocusTarget t : frame.boxes) {
             // A narrow divider near the centre must not beat a real button at first entry.
             // Keep it in the frame for manual moves and for restoring an explicit selection.
-            if (t.bottom - t.top >= 3 * (t.right - t.left) && !t.editor) continue;
+            if (amap && t.bottom - t.top >= 3 * (t.right - t.left) && !t.editor) continue;
             long a = t.x() - x, b = t.y() - y;
             if (a * a + b * b < distance) {
                 distance = a * a + b * b;

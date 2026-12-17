@@ -188,7 +188,9 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private boolean pointerTold;      // this drive explained the pointer
     private float px = -1, py = -1;   // the pointer in screen-surface pixels (-1: not placed yet)
     private boolean pointerShown;
-    private final SmartFocus focus = new SmartFocus();
+    private SmartFocus focus = new SmartFocus(false);
+    private FocusMode pointerMode = FocusMode.FREE;
+    private boolean hadOutline, needsMove;
     private final Object phoneInput = new Object();
     private volatile SmartFocus.Confirmation idleTarget;
     private boolean smartPointer, focusWarned;
@@ -223,7 +225,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     // whose display it is: the Mirror that got a surface last. Pushing to the display, taking it
     // over and closing it exclude each other
     private static final Object DISPLAY = new Object();
-    private static Mirror owner;
+    private static volatile Mirror owner;
     private static long ownerTurn; // the turn the owner got it with, guarded by DISPLAY
     private static final AtomicLong TURNS = new AtomicLong();
     private long turn; // when this Mirror was last given a surface, counted over all of them
@@ -351,13 +353,13 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** Shows this app on the display (starting it there, or moving its task there). */
     public void open(ComponentName c) {
-        if (AmapFocusService.AMAP.equals(c.getPackageName())) FocusRecovery.check(context);
         io.post(() -> {
             clearSelection();
-            focus.reset();
+            focus = new SmartFocus(AmapFocusService.AMAP.equals(c.getPackageName()));
             app = c;
             launched = null;
             relayout(); // a hidden navigation bar goes once an app is open
+            if (focusMode() != FocusMode.FREE) FocusRecovery.check(context);
         });
     }
 
@@ -405,7 +407,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (!car || android.os.Build.VERSION.SDK_INT < 33 || screen == null || hold
                 || !pushedOn || !Boolean.FALSE.equals(pushedKeyboard)
                 || launched == null || !AmapFocusService.AMAP.equals(launched.getPackageName())
-                || Prefs.keyboardOnCar(context) || Prefs.amapFreePointer(context)
+                || Prefs.keyboardOnCar(context) || focusMode() == FocusMode.FREE
                 || AmapFocusService.current() == null) return false;
         android.app.KeyguardManager km = context.getSystemService(android.app.KeyguardManager.class);
         return km != null && !km.isKeyguardLocked() && !km.isDeviceLocked()
@@ -591,13 +593,13 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             boolean valid = confirmationValid(expected);
             showPointer(false);
             if (valid) tap(px, py);
-            else say("高德控件已变化，请重新选择", false);
+            else say("控件已变化，请重新选择", false);
         });
     }
 
     private boolean confirmationValid(SmartFocus.Confirmation target) {
         return screen != null && smartPointer && pointerShown && !panTouched && !hold
-                && !Prefs.amapFreePointer(context) && target.valid(readFocus(), SystemClock.elapsedRealtime());
+                && focusMode() == pointerMode && target.valid(readFocus(), SystemClock.elapsedRealtime());
     }
 
     private void endConfirmation() {
@@ -609,14 +611,24 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** The end of pan mode: a tap where the pointer is, unless the screen went away meanwhile. */
     private void pointerClick() {
-        if (screen == null || !pointerShown || px < 0) return;
+        if (screen == null || !pointerShown || px < 0 || owner != this || hold || problem != null) return;
+        if (pointerMode != focusMode() || needsMove) {
+            say("请移动指针后再确认", false);
+            return;
+        }
         if (smartPointer) {
             // A stale outline, a lost window or a disabled service must never become a raw tap.
             if (!focus.canTap(readFocus())) {
                 clearSelection();
-                say("没有可确认的高德控件，请重新选择", false);
+                say("没有可确认的控件，请重新选择", false);
                 return;
             }
+        } else if (pointerMode == FocusMode.AUTO && AmapFocusService.current() != null
+                && !pointerMode.allowFallback(readFocus().status)) {
+            // The page may have acquired controls while the free pointer was moving.
+            showPointer(true);
+            say("界面已变化，请重新选择", false);
+            return;
         }
         Log.d(TAG, "pointer click " + Math.round(px) + "," + Math.round(py));
         compositor.cursorPressed();
@@ -642,19 +654,30 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             io.removeCallbacks(pointerClick);
             focus.clear();
             smartPointer = false;
+            hadOutline = needsMove = false;
             compositor.cursor(px, py, false);
             return;
         }
         placePointer();
-        smartPointer = app != null && AmapFocusService.AMAP.equals(app.getPackageName())
-                && AmapFocusService.current() != null && !Prefs.amapFreePointer(context);
+        pointerMode = focusMode();
+        smartPointer = pointerMode.useFocus(AmapFocusService.current() != null);
         if (smartPointer) {
             focusWarned = false;
             updateFocus(-1);
-        } else {
-            focus.clear();
-            compositor.cursor(px, py, true);
-        }
+        } else showFreePointer();
+    }
+
+    private FocusMode focusMode() {
+        if (app == null || android.os.Build.VERSION.SDK_INT < 30) return FocusMode.FREE;
+        return Prefs.focus(context, app.getPackageName());
+    }
+
+    private void showFreePointer() {
+        // A disappearing target must never turn the same press into a coordinate tap.
+        if (hadOutline) needsMove = true;
+        hadOutline = smartPointer = false;
+        focus.clear();
+        compositor.cursor(px, py, true);
     }
 
     private void clearSelection() {
@@ -673,9 +696,13 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     private SmartFocus.Frame readFocus() {
         AmapFocusService service = AmapFocusService.current();
-        if (service == null || launched == null || !AmapFocusService.AMAP.equals(launched.getPackageName())
-                || screen == null || problem != null) return new SmartFocus.Frame(SmartFocus.Status.BUSY);
-        return service.targets(displayId, virtualW, virtualH, virtualDpi);
+        if (service == null || launched == null || !launched.equals(app) || owner != this || hold
+                || screen == null || !pushedOn || problem != null || focusMode() == FocusMode.FREE)
+            return new SmartFocus.Frame(SmartFocus.Status.BUSY);
+        SmartFocus.Frame frame = service.targets(launched.getPackageName(), displayId, virtualW, virtualH, virtualDpi);
+        if (owner != this || service != AmapFocusService.current() || focusMode() == FocusMode.FREE)
+            return new SmartFocus.Frame(SmartFocus.Status.BUSY);
+        return frame;
     }
 
     private void refreshFocus() {
@@ -684,14 +711,26 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             else showPointer(false);
             return;
         }
-        if (smartPointer && pointerShown && screen != null && (panning || stepping)
-                && !io.hasCallbacks(pointerClick)) updateFocus(retryDirection);
+        if (!pointerShown || screen == null || !(panning || stepping) || io.hasCallbacks(pointerClick)) return;
+        if (smartPointer) updateFocus(retryDirection);
+        else if (pointerMode == FocusMode.AUTO && AmapFocusService.current() != null) {
+            // A loading screen may have become interactive since we switched to the ring.
+            SmartFocus.Frame frame = readFocus();
+            if (pointerMode.allowFallback(frame.status)) io.postDelayed(refreshFocus, 1000);
+            else {
+                smartPointer = true;
+                updateFocus(-1, frame);
+            }
+        }
     }
 
-    // The worker serializes scans. Only poll while the user is actively pointing at Amap.
+    // The worker serializes scans. Only poll while the user is actively pointing at the app.
     private void updateFocus(int dir) {
+        updateFocus(dir, readFocus());
+    }
+
+    private void updateFocus(int dir, SmartFocus.Frame frame) {
         io.removeCallbacks(refreshFocus);
-        SmartFocus.Frame frame = readFocus();
         retryDirection = -1;
         if (frame.status != SmartFocus.Status.READY) {
             boolean retry = focus.retry(frame.status);
@@ -700,12 +739,17 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 if (frame.status == SmartFocus.Status.BUSY || frame.status == SmartFocus.Status.EMPTY)
                     retryDirection = dir;
                 io.postDelayed(refreshFocus, 180);
+            } else if (pointerMode.allowFallback(frame.status)) {
+                showFreePointer();
+                io.postDelayed(refreshFocus, 1000);
             } else if (!focusWarned) {
                 focusWarned = true;
-                if (frame.status == SmartFocus.Status.MISSING)
-                    say("车机上没有高德窗口，请从 Apps 重新打开高德地图", true);
+                if (AmapFocusService.current() == null)
+                    say("智能焦点未连接，请在手机上开启无障碍服务", true);
+                else if (frame.status == SmartFocus.Status.MISSING)
+                    say("未找到应用窗口，请从 Apps 重新打开应用", true);
                 else if (frame.status != SmartFocus.Status.BLOCKED)
-                    say("暂未识别到高德控件，可在手机的高德智能焦点中切换自由鼠标", true);
+                    say("暂未识别到控件，可在手机上切换自由鼠标", true);
             }
             return;
         }
@@ -719,6 +763,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 content.top + Math.round(target.top / contentScale),
                 content.left + Math.round(target.right / contentScale),
                 content.top + Math.round(target.bottom / contentScale));
+        hadOutline = true;
+        needsMove = false;
         compositor.cursor(px, py, true, box);
         io.postDelayed(refreshFocus, 1000);
     }
@@ -759,6 +805,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (a.isEmpty()) return;
         if (panning) panActive();
         placePointer();
+        if (!smartPointer && (dx != 0 || dy != 0)) needsMove = false;
         float s = dpi / 160f;
         boolean nudge = (dx == 0) != (dy == 0) && Math.max(Math.abs(dx), Math.abs(dy)) >= NUDGE_MIN_DP * s;
         if (nudge) {
@@ -1013,11 +1060,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         }
     }
 
-    /** A setting changed (keyboard, full screen, phone screen, pointer buttons, stretch, display resolution): the car's Mirror applies it now. */
+    /** A setting changed (keyboard, full screen, phone screen, pointer buttons, stretch, display resolution): the current Mirror applies it now. */
     public static void settingsChanged() {
-        Mirror m = carShowing;
+        Mirror m = owner;
         if (m == null) return;
-        if (m.buttonsOn && !Prefs.pointerButtons(m.context)) m.pointerButtons(false);
+        if (m.car && m.buttonsOn && !Prefs.pointerButtons(m.context)) m.pointerButtons(false);
         m.io.post(m::applyContent);
         m.main.post(m.listener::onMirrorChanged); // Android Auto's buttons (Pointer)
     }
@@ -1110,6 +1157,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     /** The app on the display now, or null. */
     public ComponentName currentApp() {
         return launched;
+    }
+
+    static ComponentName displayedApp() {
+        Mirror m = owner;
+        return m == null ? null : m.currentApp();
     }
 
     @Override
@@ -1414,7 +1466,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             // soon as Amap opens it. Keep independent focus for all other displays.
             boolean share = android.os.Build.VERSION.SDK_INT >= 37 && car && !keyboard
                     && app != null && AmapFocusService.AMAP.equals(app.getPackageName())
-                    && !Prefs.amapFreePointer(context) && AmapFocusService.current() != null;
+                    && focusMode() != FocusMode.FREE && AmapFocusService.current() != null;
             if (!stretch.equals(pushedStretch) || share != pushedSharedFocus) {
                 int id = s.configureDisplay(stretch, share);
                 pushedStretch = stretch;

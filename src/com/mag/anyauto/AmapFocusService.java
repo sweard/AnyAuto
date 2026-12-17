@@ -19,7 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-/** Optional read-only hit testing for Amap. Input still goes through Mirror's normal pointer. */
+/** On-demand read-only hit testing. Keep the original component name across app upgrades. */
 public final class AmapFocusService extends AccessibilityService {
     static final String AMAP = "com.autonavi.minimap";
     private static volatile AmapFocusService active;
@@ -34,7 +34,10 @@ public final class AmapFocusService extends AccessibilityService {
     @Override public void onInterrupt() { }
 
     @Override public void onDestroy() {
-        if (active == this) active = null;
+        if (active == this) {
+            active = null;
+            Mirror.settingsChanged();
+        }
         reader.shutdownNow();
         super.onDestroy();
     }
@@ -43,11 +46,11 @@ public final class AmapFocusService extends AccessibilityService {
 
     // Called only from the pointer worker. Never block it indefinitely on another app, or
     // queue up obsolete queries when a view provider is unresponsive.
-    synchronized Frame targets(int id, int width, int height, int dpi) {
-        if (id <= Display.DEFAULT_DISPLAY || Build.VERSION.SDK_INT < 30 || active != this
+    synchronized Frame targets(String pkg, int id, int width, int height, int dpi) {
+        if (pkg == null || id <= Display.DEFAULT_DISPLAY || Build.VERSION.SDK_INT < 30 || active != this
                 || (pending != null && !pending.isDone())) return new Frame(Status.BUSY);
         try {
-            pending = reader.submit(() -> scan(id, width, height, dpi));
+            pending = reader.submit(() -> scan(pkg, id, width, height, dpi));
             return pending.get(180, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -58,7 +61,7 @@ public final class AmapFocusService extends AccessibilityService {
         return new Frame(Status.BUSY);
     }
 
-    private Frame scan(int id, int width, int height, int dpi) {
+    private Frame scan(String pkg, int id, int width, int height, int dpi) {
         android.util.SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
         List<AccessibilityWindowInfo> windows = all.get(id);
         if (windows == null) return new Frame(Status.MISSING);
@@ -68,10 +71,13 @@ public final class AmapFocusService extends AccessibilityService {
             if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
             AccessibilityNodeInfo root = w.getRoot();
             if (root == null) return new Frame(Status.BUSY);
-            if (!AMAP.equals(String.valueOf(root.getPackageName()))) return new Frame(Status.BLOCKED);
-            Scan scan = new Scan(width, height, dpi);
+            if (!pkg.equals(String.valueOf(root.getPackageName())) || root.isPassword())
+                return new Frame(Status.BLOCKED);
+            Scan scan = new Scan(pkg, width, height, dpi);
             scan.visit(root, 0);
-            List<AccessibilityWindowInfo> phone = all.get(Display.DEFAULT_DISPLAY);
+            if (scan.boxes.isEmpty() && scan.incomplete) return new Frame(Status.BUSY);
+            if (scan.boxes.isEmpty() && scan.protectedContent) return new Frame(Status.BLOCKED);
+            List<AccessibilityWindowInfo> phone = AMAP.equals(pkg) ? all.get(Display.DEFAULT_DISPLAY) : null;
             boolean ime = false;
             if (phone != null) for (AccessibilityWindowInfo window : phone) {
                 if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) ime = true;
@@ -82,20 +88,30 @@ public final class AmapFocusService extends AccessibilityService {
     }
 
     private static final class Scan {
+        final String pkg;
         final int width, height, minSize;
         final List<FocusTarget> boxes = new ArrayList<>();
         FocusTarget editor;
         final long until = SystemClock.uptimeMillis() + 140;
         int remaining = 600;
+        boolean incomplete, protectedContent;
 
-        Scan(int width, int height, int dpi) {
+        Scan(String pkg, int width, int height, int dpi) {
+            this.pkg = pkg;
             this.width = width;
             this.height = height;
             minSize = Math.max(1, 12 * dpi / 160);
         }
 
         void visit(AccessibilityNodeInfo node, int depth) {
-            if (depth > 40 || node.isPassword() || !AMAP.equals(String.valueOf(node.getPackageName()))) return;
+            if (node.isPassword() || !pkg.equals(String.valueOf(node.getPackageName()))) {
+                protectedContent = true;
+                return;
+            }
+            if (depth > 40) {
+                incomplete = true;
+                return;
+            }
             if (node.isVisibleToUser() && node.isEnabled() && (node.isClickable() || node.isEditable())) {
                 Rect r = new Rect();
                 node.getBoundsInScreen(r);
@@ -108,9 +124,13 @@ public final class AmapFocusService extends AccessibilityService {
             }
             int count = node.getChildCount();
             for (int i = 0; i < count; i++) {
-                if (--remaining < 0 || SystemClock.uptimeMillis() >= until) return;
+                if (--remaining < 0 || SystemClock.uptimeMillis() >= until) {
+                    incomplete = true;
+                    return;
+                }
                 AccessibilityNodeInfo child = node.getChild(i);
                 if (child != null) visit(child, depth + 1);
+                else incomplete = true;
             }
         }
     }

@@ -51,10 +51,11 @@ public final class HelpActivity extends Activity {
         }
 
         heading(col, "Cars without a touch screen");
-        para(col, "在 ⋮ → 高德智能焦点 中启用无障碍服务（Android 11 及以上）。首次进入 ✥ 模式时优先选中搜索框，支持横屏分栏。用方向键移动青色框，按下确认。再次进入时尽量恢复上次的焦点。");
+        para(col, "Android 11 及以上，在 ⋮ → 智能焦点 选择全局模式并开启无障碍服务。点应用旁的模式按钮可单独设置，选择「跟随全局」可撤销单独设置。");
+        para(col, "默认自动模式优先用青色框选择控件。服务未连接或当前应用没有可选控件时，使用白色圆环。选择「智能焦点」只用青色框，选择「自由鼠标」只用圆环。");
+        para(col, "进入 ✥ 模式，用方向键移动青色框，按下确认。高德地图优先选中搜索框，支持横屏分栏。再次进入时尽量恢复上次的焦点。");
         para(col, "平移模式下停顿 10 秒，青框最多再保留 20 秒。选择车机工具栏的「确认」点击原控件。页面布局改变或确认过期时，请重新选择。");
-        para(col, "开启智能焦点后，自动恢复随之启用。启动 AnyAuto、连接车机或打开高德时，若本服务已开启但 3 秒后仍未连接，AnyAuto 会通过 Shizuku 尝试关闭再开启本服务。切换到自由鼠标或关闭本服务后停止尝试。若恢复失败，请在手机无障碍设置中手动重新开启。");
-        para(col, "没有可选控件时，可在同一菜单切换到自由鼠标（白色圆环），无需关闭无障碍服务。若提示车机上没有高德窗口，请从 AnyAuto 的 Apps 重新打开高德。");
+        para(col, "若服务已开启但 3 秒后仍未连接，AnyAuto 会通过 Shizuku 尝试关闭再开启本服务。若恢复失败，请在手机无障碍设置中手动重新开启。手动关闭本服务后不会自动开启。");
         para(col, "In free pointer mode, select Android Auto's pan button (✥) at the bottom right and press: a ring, AnyAuto's pointer, appears. Push the knob to move it; quick pushes go further. Press the knob to click where the ring is, and press the pan button again for the next click.");
         para(col, "Push past the top or bottom edge to scroll. Push the ring into the navigation bar and it lands on a button; up and down go from button to button. The car's Back button is the app's Back, and once you have used the pointer, Android Auto's buttons include Apps too.");
         para(col, "After 10 seconds without the knob, Android Auto hides its buttons and the ring goes away. The next press of the pan button then clicks nothing; press it again to bring the ring back.");

@@ -145,7 +145,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
         MenuItem focus = menu.findItem(MENU_FOCUS);
-        if (focus != null) focus.setChecked(AmapFocusService.current() != null && !Prefs.amapFreePointer(this));
+        if (focus != null) focus.setTitle("智能焦点 · " + Prefs.focus(this, null).label);
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -165,7 +165,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         menu.add(0, MENU_POINTER, 3, "Pointer buttons (knob)").setCheckable(true)
                 .setChecked(Prefs.pointerButtons(this));
         if (Build.VERSION.SDK_INT >= 30) {
-            menu.add(0, MENU_FOCUS, 3, "高德智能焦点 (Smart focus)").setCheckable(true);
+            menu.add(0, MENU_FOCUS, 3, "智能焦点");
         }
         menu.add(0, MENU_AUTO_UPDATE, 4, "Check for updates automatically").setCheckable(true)
                 .setChecked(Prefs.autoUpdate(this));
@@ -220,35 +220,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             return true;
         }
         if (item.getItemId() == MENU_FOCUS) {
-            AmapFocusService service = AmapFocusService.current();
-            if (service != null) {
-                new AlertDialog.Builder(this)
-                        .setTitle("高德智能焦点")
-                        .setSingleChoiceItems(new String[]{"智能焦点（青色框，自动恢复）", "自由鼠标（白色圆环）"},
-                                Prefs.amapFreePointer(this) ? 1 : 0, (dialog, which) -> {
-                                    Prefs.setAmapFreePointer(this, which == 1);
-                                    Mirror.settingsChanged();
-                                    dialog.dismiss();
-                                })
-                        .setNeutralButton("关闭无障碍服务", (dialog, which) -> {
-                            Prefs.setAmapFreePointer(this, true);
-                            service.disableSelf();
-                            Mirror.settingsChanged();
-                        })
-                        .setNegativeButton("取消", null).show();
-            } else {
-                new AlertDialog.Builder(this)
-                        .setTitle(R.string.amap_focus_title)
-                        .setMessage(getString(R.string.amap_focus_description)
-                                + "\n\n需要系统无障碍权限。请在设置中手动开启「" + getString(R.string.amap_focus_title) + "」。"
-                                + "开启后可在这里切换智能焦点和自由鼠标。")
-                        .setPositiveButton("前往设置", (d, w) -> {
-                            Prefs.setAmapFreePointer(this, false);
-                            startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                        })
-                        .setNegativeButton("取消", null)
-                        .show();
-            }
+            showFocusMode(null);
             return true;
         }
         if (item.getItemId() == MENU_POINTER) {
@@ -545,6 +517,50 @@ public final class MainActivity extends Activity implements Shell.Listener {
 
     // ------------------------------------------------------------------ actions
 
+    private void showFocusMode(Apps.App app) {
+        String pkg = app == null ? null : app.component.getPackageName();
+        FocusMode global = Prefs.focus(this, null);
+        FocusMode selected = app == null ? global : Prefs.appFocus(this, pkg);
+        int offset = app == null ? 0 : 1;
+        String[] options = new String[FocusMode.values().length + offset];
+        if (app != null) options[0] = "跟随全局（" + global.label + "）";
+        options[offset + FocusMode.AUTO.ordinal()] = "自动（优先焦点，无控件时用鼠标）";
+        options[offset + FocusMode.SMART.ordinal()] = "智能焦点（仅青色框）";
+        options[offset + FocusMode.FREE.ordinal()] = "自由鼠标（仅白色圆环）";
+        boolean connected = AmapFocusService.current() != null;
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setTitle((app == null ? "全局" : app.label) + " · 智能焦点"
+                        + (connected ? "" : "\n无障碍服务未连接"))
+                .setSingleChoiceItems(options, selected == null ? 0 : selected.ordinal() + offset, (d, which) -> {
+                    Prefs.setFocus(this, pkg, which < offset ? null : FocusMode.values()[which - offset]);
+                    d.dismiss();
+                    adapter.notifyDataSetChanged();
+                    invalidateOptionsMenu();
+                    Mirror.settingsChanged();
+                    FocusRecovery.check(this);
+                    if (Prefs.focus(this, pkg) != FocusMode.FREE && AmapFocusService.current() == null)
+                        explainFocusService();
+                })
+                .setNegativeButton("取消", null);
+        if (!connected) dialog.setNeutralButton("启用无障碍服务", (d, w) -> explainFocusService());
+        else if (app == null) dialog.setNeutralButton("关闭无障碍服务", (d, w) -> {
+            AmapFocusService service = AmapFocusService.current();
+            if (service != null) service.disableSelf();
+        });
+        dialog.show();
+    }
+
+    private void explainFocusService() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.amap_focus_title)
+                .setMessage(getString(R.string.amap_focus_description)
+                        + "\n\n请在系统设置中手动开启「" + getString(R.string.amap_focus_title)
+                        + "」。未连接时，自动模式使用自由鼠标，智能焦点模式无法选择控件。")
+                .setPositiveButton("前往设置", (d, w) ->
+                        startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .setNegativeButton("暂不开启", null).show();
+    }
+
     private void tryApp(Apps.App a) {
         if (Mirror.carShowing()) return;
         startActivity(new Intent(this, PreviewActivity.class).putExtra(PreviewActivity.EXTRA_APP, a.component));
@@ -636,8 +652,17 @@ public final class MainActivity extends Activity implements Shell.Listener {
                 r.label = Ui.text(MainActivity.this, "", 16, false, Ui.text(MainActivity.this));
                 r.label.setPadding(dp(16), 0, dp(8), 0);
                 row.addView(r.label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-                // the whole row is the target; the button only names it
+                if (Build.VERSION.SDK_INT >= 30) {
+                    r.focus = Ui.textButton(MainActivity.this, "");
+                    r.focus.setFocusable(false);
+                    r.focus.setPadding(dp(8), 0, dp(8), 0);
+                    row.addView(r.focus);
+                }
+                // Tapping the rest of the row opens Try.
                 r.tryIt = Ui.textButton(MainActivity.this, "Try");
+                r.tryIt.setMinWidth(dp(48));
+                r.tryIt.setMinimumWidth(dp(48));
+                r.tryIt.setPadding(dp(8), 0, dp(8), 0);
                 r.tryIt.setClickable(false);
                 r.tryIt.setFocusable(false);
                 row.addView(r.tryIt);
@@ -649,6 +674,13 @@ public final class MainActivity extends Activity implements Shell.Listener {
             Apps.App a = chosen.get(i);
             r.icon.setImageDrawable(a.icon(getPackageManager()));
             r.label.setText(a.label);
+            if (r.focus != null) {
+                FocusMode mode = Prefs.appFocus(MainActivity.this, a.component.getPackageName());
+                String label = mode == null ? "跟随 · " + Prefs.focus(MainActivity.this, null).label : mode.label;
+                r.focus.setText(label + " ▾");
+                r.focus.setContentDescription(a.label + " 焦点设置，" + label);
+                r.focus.setOnClickListener(view -> showFocusMode(a));
+            }
             r.tryIt.setAlpha(Mirror.carShowing() ? 0.38f : 1f);
             return v;
         }
@@ -657,7 +689,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     private static final class Row {
         ImageView icon;
         TextView label;
-        Button tryIt;
+        Button tryIt, focus;
     }
 
     private int dp(float v) {

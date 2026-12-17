@@ -17,7 +17,7 @@ public class SmartFocusTest {
     }
 
     public static void main(String[] args) {
-        SmartFocus focus = new SmartFocus();
+        SmartFocus focus = new SmartFocus(true);
         assert move(focus, home, 0, 0) == search;
         assert move(focus, home, 0, -1) == search; // edge keeps the frame
         assert move(focus, home, 0, 1) == taxi;
@@ -58,6 +58,15 @@ public class SmartFocusTest {
         assert move(focus, home, 0, 1) == taxi;
         focus.reset();
         assert move(focus, home, 0, 0) == search;
+        SmartFocus generic = new SmartFocus(false);
+        assert move(generic, home, 0, 0) == bus; // no search priority outside Amap
+        assert generic.canTap(home);
+        assert move(generic, home, 1, 0) == taxi;
+        assert !generic.canTap(new Frame(7, List.of(bus, search)));
+        assert !generic.canTap(new Frame(8, home.boxes));
+        assert !generic.canTap(new Frame(Status.BLOCKED));
+        FocusTarget narrow = new FocusTarget(216, 228, 228, 288);
+        assert move(generic, new Frame(8, List.of(taxi, narrow)), 0, 0) == narrow;
         splitPanel();
         phoneKeyboard();
         idleConfirmation();
@@ -86,7 +95,7 @@ public class SmartFocusTest {
     }
 
     private static void idleConfirmation() {
-        SmartFocus focus = new SmartFocus();
+        SmartFocus focus = new SmartFocus(true);
         assert focus.hold(home, 10_000) == null;
         assert move(focus, home, 0, 0) == search;
         SmartFocus.Confirmation confirm = focus.hold(home, 10_000);
@@ -109,7 +118,7 @@ public class SmartFocusTest {
     }
 
     private static void splitPanel() {
-        SmartFocus focus = new SmartFocus();
+        SmartFocus focus = new SmartFocus(true);
         FocusTarget divider = new FocusTarget(388, 190, 400, 236);
         FocusTarget button = new FocusTarget(175, 120, 235, 163);
         FocusTarget camera = new FocusTarget(317, 69, 339, 90);
