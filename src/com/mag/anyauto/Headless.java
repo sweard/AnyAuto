@@ -102,7 +102,7 @@ public final class Headless extends BroadcastReceiver {
                         Log.i(TAG, "headless: stretch portrait apps " + on + " (setting only)");
                         return;
                     }
-                    Log.i(TAG, "headless: stretch portrait apps " + on + ": display " + s.stretchPortrait(on));
+                    Log.i(TAG, "headless: stretch portrait apps " + on + ": display " + s.configureDisplay(on, false));
                 }
                 // --ez phoneon true: the setting "Keep the phone's screen on"
                 if (intent.hasExtra("phoneon")) s.phoneScreenOn(intent.getBooleanExtra("phoneon", false));

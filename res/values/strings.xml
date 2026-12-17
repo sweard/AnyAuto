@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">AnyAuto</string>
     <string name="amap_focus_title">AnyAuto · 高德智能焦点</string>
-    <string name="amap_focus_description">使用智能焦点时，读取 AnyAuto 虚拟屏上高德地图的控件位置，用青色框标出目标。四向拨动旋钮移动焦点，按下才点击。位置仅在本次会话中临时保留，不保存到文件或上传。</string>
+    <string name="amap_focus_description">使用智能焦点时，读取 AnyAuto 虚拟屏上高德地图的控件位置，用青色框标出目标。四向拨动旋钮移动焦点，按下才点击。位置仅在本次会话中临时保留，不保存到文件或上传。\n\n开启智能焦点后，若本服务已开启但未连接，AnyAuto 会通过 Shizuku 自动尝试关闭再开启本服务。切换到自由鼠标或手动关闭本服务后停止尝试。</string>
 </resources>

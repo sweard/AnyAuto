@@ -59,7 +59,8 @@ public final class AmapFocusService extends AccessibilityService {
     }
 
     private Frame scan(int id, int width, int height, int dpi) {
-        List<AccessibilityWindowInfo> windows = getWindowsOnAllDisplays().get(id);
+        android.util.SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
+        List<AccessibilityWindowInfo> windows = all.get(id);
         if (windows == null) return new Frame(Status.MISSING);
         // Topmost application window only. Never select a button behind a dialog or keyboard.
         for (AccessibilityWindowInfo w : windows) {
@@ -70,7 +71,12 @@ public final class AmapFocusService extends AccessibilityService {
             if (!AMAP.equals(String.valueOf(root.getPackageName()))) return new Frame(Status.BLOCKED);
             Scan scan = new Scan(width, height, dpi);
             scan.visit(root, 0);
-            return new Frame(w.getId(), scan.boxes);
+            List<AccessibilityWindowInfo> phone = all.get(Display.DEFAULT_DISPLAY);
+            boolean ime = false;
+            if (phone != null) for (AccessibilityWindowInfo window : phone) {
+                if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) ime = true;
+            }
+            return new Frame(w.getId(), scan.boxes, ime, scan.editor);
         }
         return new Frame(Status.MISSING);
     }
@@ -78,6 +84,7 @@ public final class AmapFocusService extends AccessibilityService {
     private static final class Scan {
         final int width, height, minSize;
         final List<FocusTarget> boxes = new ArrayList<>();
+        FocusTarget editor;
         final long until = SystemClock.uptimeMillis() + 140;
         int remaining = 600;
 
@@ -94,7 +101,9 @@ public final class AmapFocusService extends AccessibilityService {
                 node.getBoundsInScreen(r);
                 if (r.intersect(0, 0, width, height) && r.width() >= minSize && r.height() >= minSize
                         && r.width() * (long) r.height() < width * (long) height / 3) {
-                    boxes.add(new FocusTarget(r.left, r.top, r.right, r.bottom, node.isEditable()));
+                    FocusTarget box = new FocusTarget(r.left, r.top, r.right, r.bottom, node.isEditable());
+                    boxes.add(box);
+                    if (box.editor && node.isFocused()) editor = box;
                 }
             }
             int count = node.getChildCount();

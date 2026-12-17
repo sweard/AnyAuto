@@ -12,10 +12,18 @@ final class SmartFocus {
         final int window;
         final List<FocusTarget> boxes;
         final Status status;
+        final boolean phoneIme;
+        final FocusTarget focusedEditor;
 
         Frame(int window, List<FocusTarget> boxes) {
+            this(window, boxes, false, null);
+        }
+
+        Frame(int window, List<FocusTarget> boxes, boolean phoneIme, FocusTarget focusedEditor) {
             this.window = window;
             this.boxes = boxes;
+            this.phoneIme = phoneIme;
+            this.focusedEditor = focusedEditor;
             status = boxes.isEmpty() ? Status.EMPTY : Status.READY;
         }
 
@@ -23,6 +31,22 @@ final class SmartFocus {
             this.status = status;
             window = -1;
             boxes = Collections.emptyList();
+            phoneIme = false;
+            focusedEditor = null;
+        }
+
+        FocusTarget inputAt(int width, int height, int x, int y) {
+            if (phoneIme || status != Status.READY) return null;
+            for (FocusTarget t : boxes) if (t.editor && t.contains(x, y)) return t;
+            FocusTarget bar = searchBar(this, width, height);
+            // Only the middle of the bar. The camera and microphone are separate actions.
+            return bar != null && bar.contains(x, y) && Math.abs(x - bar.x()) <= (bar.right - bar.left) / 4
+                    ? bar : null;
+        }
+
+        boolean sameEditor(Frame other) {
+            return !phoneIme && !other.phoneIme && window == other.window && focusedEditor != null
+                    && focusedEditor.sameBox(other.focusedEditor);
         }
 
         FocusTarget match(FocusTarget target) {
@@ -71,6 +95,31 @@ final class SmartFocus {
                 && history.get(0).matches(window, searchBar(fresh, pageWidth, pageHeight));
     }
 
+    // A stale template must never confirm a different control, even within the same window.
+    final class Confirmation {
+        private final Frame original;
+        private final FocusTarget target = selected;
+        private final long expires;
+
+        private Confirmation(Frame frame, long now) {
+            original = frame;
+            expires = now + 20_000;
+        }
+
+        boolean valid(Frame fresh, long now) {
+            if (now >= expires || selected != target || !canTap(fresh)
+                    || fresh.boxes.size() != original.boxes.size()) return false;
+            for (int i = 0; i < fresh.boxes.size(); i++) {
+                if (!fresh.boxes.get(i).sameBox(original.boxes.get(i))) return false;
+            }
+            return true;
+        }
+    }
+
+    Confirmation hold(Frame fresh, long now) {
+        return canTap(fresh) ? new Confirmation(fresh, now) : null;
+    }
+
     // A failed read may keep the outline briefly, never permission to tap old coordinates.
     boolean retry(Status status) {
         if (status == Status.BLOCKED || status == Status.MISSING) selected = null;
@@ -84,7 +133,12 @@ final class SmartFocus {
         for (FocusTarget t : frame.boxes) {
             // Amap's home search is a wide clickable bar. On the search page prefer the editor.
             int w = t.right - t.left, h = t.bottom - t.top;
-            if (t.y() <= height * 3 / 5 && w >= width / 2 && w >= 4 * h && h <= height / 4
+            // Landscape Amap puts search in a side panel (370 of 800 px on the DHU).
+            // Allow shorter bars only near the top of a landscape screen, to exclude list rows.
+            boolean panel = width > height && t.y() <= height / 3
+                    && w >= width / 3 && (t.left <= width / 8 || t.right >= width * 7 / 8);
+            if (t.y() <= height * 3 / 5 && (w >= width / 2 || panel)
+                    && w >= 4 * h && h <= height / 4
                     && (search == null || (t.editor && !search.editor)
                     || (t.editor == search.editor && t.y() < search.y()))) search = t;
         }
@@ -100,12 +154,16 @@ final class SmartFocus {
         FocusTarget nearest = null;
         long distance = Long.MAX_VALUE;
         for (FocusTarget t : frame.boxes) {
+            // A narrow divider near the centre must not beat a real button at first entry.
+            // Keep it in the frame for manual moves and for restoring an explicit selection.
+            if (t.bottom - t.top >= 3 * (t.right - t.left) && !t.editor) continue;
             long a = t.x() - x, b = t.y() - y;
             if (a * a + b * b < distance) {
                 distance = a * a + b * b;
                 nearest = t;
             }
         }
+        if (nearest == null) nearest = frame.boxes.get(0);
         FocusTarget current = null;
         for (int i = 0; i < history.size(); i++) {
             Position pos = history.get(i);

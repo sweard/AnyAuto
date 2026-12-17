@@ -105,9 +105,28 @@ pointer buttons for a knob.
 **高德智能焦点 / Smart focus (Android 11+)** is optional. Open the ⋮ menu and enable
 the matching accessibility service in Android settings. Enter pan mode (✥) to highlight
 an Amap control in cyan. On a new screen AnyAuto looks for a wide search bar near
-the top, then the nearest button. Nudge the knob to move the highlight and press
+the top, including a landscape side panel, then the nearest button. Nudge the knob to move the highlight and press
 to confirm. At an edge it stays on the current control. The Pointer arrows work too.
 In Try, use the D-pad and Enter. Rotating the knob still controls Android Auto.
+
+With **Keyboard → On the phone**, unlock the phone while parked before opening
+Amap search. On Android 13+ smart focus tries to refocus the visible phone task
+before tapping search. It retries once if the same editor still has focus and
+the keyboard hasn't appeared. On Android 17+ switching keyboard location can
+briefly interrupt the picture while AnyAuto recreates the virtual display.
+
+After 10 seconds of inactivity in pan mode, the car toolbar offers **确认** for
+up to 20 more seconds. This action checks the window and control bounds again.
+Leaving pan mode alone after the timeout does not click anything. If the outline
+disappears, select the control again.
+
+Recovery is automatic while smart focus is enabled. On phone app start, car connection
+or opening Amap, AnyAuto waits three seconds for Android to bind the service.
+If it is still enabled but disconnected, Shizuku can temporarily remove and
+restore this installation's service in the enabled accessibility services list.
+Recovery skips free pointer mode and disabled services. If the system refuses
+the restore or the list changes during recovery, manually re-enable the service
+in Android settings.
 
 A short read failure triggers two retries. A tap requires a fresh match in the same
 window. If the Amap window disappears, reopen Amap from **Apps**. To move freely,

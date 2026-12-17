@@ -76,7 +76,8 @@ interface IDisplayService {
     // only when it makes a display, so a change while a display is up makes a new one on the same
     // surface (its apps move to the phone for a moment: open the app again). Returns the display
     // id, which then differs from the old one; -1 = no display yet. Kept for new displays.
-    int stretchPortrait(boolean on) = 16;
+    // Shared focus for Amap's phone keyboard also has to be chosen at creation.
+    int configureDisplay(boolean stretch, boolean sharedFocus) = 16;
 
     // Android 15, which has no such switch for a display: Android's own per-app override
     // OVERRIDE_ANY_ORIENTATION_TO_USER, put on the apps in put and taken off those in remove
@@ -86,4 +87,10 @@ interface IDisplayService {
 
     // Select smart screen management. phoneScreenOn selects either legacy mode again.
     oneway void smartScreen(IPhoneLock lock) = 18;
+
+    // Cycle only the caller's already-enabled AmapFocusService. Never grant initial access.
+    boolean reconnectFocus(String callerPackage) = 19;
+
+    // Refocus only the phone's current visible task for an Amap phone-keyboard request.
+    boolean focusPhone(int expectedDisplay) = 20;
 }

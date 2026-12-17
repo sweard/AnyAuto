@@ -18,6 +18,7 @@ import android.hardware.display.VirtualDisplayConfig;
 import android.media.Image;
 import android.media.ImageReader;
 import android.os.Build;
+import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -25,6 +26,8 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.Process;
 import android.os.SystemClock;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.Log;
 import android.util.SparseArray;
 import android.view.Display;
@@ -37,12 +40,16 @@ import android.view.Surface;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Runs in the Shizuku-spawned process with the <b>shell</b> user's rights (uid 2000), the same
@@ -50,7 +57,7 @@ import java.util.List;
  * <ul>
  * <li>a <b>trusted public</b> virtual display (ADD_TRUSTED_DISPLAY), so any app's activities may
  *     start on it, drawing straight into the car's surface (no copy, no encoder);</li>
- * <li>{@code ALWAYS_UNLOCKED} and its own focus (Android 13/14+), so it keeps showing while the
+ * <li>{@code ALWAYS_UNLOCKED} and usually its own focus (Android 13/14+), so it keeps showing while the
  *     phone is locked and does not steal the phone screen's focus. It still sleeps with the
  *     phone, so {@link PhonePower} keeps the phone awake with its screen dark;</li>
  * <li>activity starts with a launch display (an existing task moves there) and input injection
@@ -89,6 +96,7 @@ public final class DisplayService extends IDisplayService.Stub {
     private volatile PhonePower phone;
     // the car's (and the headless car's) default; the preview asks for the phone's screen
     private boolean keyboardHere = true;
+    private boolean sharedFocus;
     // the setting "Keep the phone's screen on"
     private boolean keepPhoneOn;
     private IPhoneLock smartLock;
@@ -120,6 +128,56 @@ public final class DisplayService extends IDisplayService.Stub {
 
     public DisplayService(Context base) {
         context = new ShellContext(base != null ? base : systemContext());
+    }
+
+    @Override
+    public boolean reconnectFocus(String callerPackage) {
+        // Only service the calling installation in the same Android user profile.
+        int uid = Binder.getCallingUid();
+        if (!UserHandle.getUserHandleForUid(uid).equals(Process.myUserHandle())
+                || !Process.myUserHandle().equals(UserHandle.getUserHandleForUid(0))) return false;
+        long token = Binder.clearCallingIdentity();
+        try {
+            ComponentName own = new ComponentName(callerPackage, AmapFocusService.class.getName());
+            if (context.getPackageManager().getServiceInfo(own, 0).applicationInfo.uid != uid) return false;
+            boolean restored = FocusSwitch.cycle(new FocusSwitch.Store() {
+                public String read() { return focusSetting(null); }
+                public boolean write(String value) { return focusSetting(value) != null; }
+                public void settle() { SystemClock.sleep(300); }
+            }, own.flattenToString(), own.flattenToShortString());
+            Log.i(TAG, "Smart focus settings restored: " + restored);
+            return restored;
+        } catch (Exception e) {
+            Log.w(TAG, "Cannot reconnect smart focus: " + e.getClass().getSimpleName());
+            return false;
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    // The Shizuku process runs as shell, but its ContentResolver can report the app package.
+    // Use the system settings client, with a fixed user/key and a single literal value argument.
+    private static String focusSetting(String value) {
+        String key = Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES;
+        ProcessBuilder command = new ProcessBuilder("/system/bin/settings", "--user", "0",
+                value == null ? "get" : "put", "secure", key);
+        if (value != null) command.command().add(value);
+        try {
+            java.lang.Process child = command.redirectErrorStream(true).start();
+            try (BufferedReader out = new BufferedReader(new InputStreamReader(child.getInputStream()))) {
+                if (!child.waitFor(2, TimeUnit.SECONDS) || child.exitValue() != 0) return null;
+                String line = out.readLine();
+                if (value != null) return line == null ? value : null;
+                return line != null && out.readLine() == null ? line : null;
+            } finally {
+                if (child.isAlive()) child.destroyForcibly();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (IOException e) {
+            Log.w(TAG, "Smart focus settings client unavailable: " + e.getClass().getSimpleName());
+        }
+        return null;
     }
 
     @Override
@@ -174,15 +232,17 @@ public final class DisplayService extends IDisplayService.Stub {
     }
 
     @Override
-    public synchronized int stretchPortrait(boolean on) {
-        if (stretch == on) return displayId;
+    public synchronized int configureDisplay(boolean on, boolean share) {
+        boolean focusChanged = sharedFocus != share;
+        sharedFocus = share;
+        if (!focusChanged && stretch == on) return displayId;
         stretch = on;
-        if (display == null || on == stretched || ignoreSizeLimits() == null) return displayId;
+        if (display == null || (!focusChanged && (on == stretched || ignoreSizeLimits() == null))) return displayId;
         // Android reads the switch only when it makes a display: make a new one on the same
         // surface. The old one goes first, since a surface takes one display at a time; its apps
         // move to the phone until the caller opens the app again.
         try {
-            Log.i(TAG, "display " + displayId + " remade: portrait apps " + (on ? "stretched" : "upright"));
+            Log.i(TAG, "remaking display " + displayId + ", stretch=" + on + ", shared focus=" + share);
             display.release();
             display = null;
             displayId = -1;
@@ -259,7 +319,7 @@ public final class DisplayService extends IDisplayService.Stub {
         int sdk = Build.VERSION.SDK_INT;
         // no DEVICE_DISPLAY_GROUP (it belongs to virtual devices; we have none)
         int[] tries = {
-                sdk >= 34 ? BASE | TRUSTED | OWN_DISPLAY_GROUP | ALWAYS_UNLOCKED | TOUCH_FEEDBACK_DISABLED
+                sdk >= 34 && !sharedFocus ? BASE | TRUSTED | OWN_DISPLAY_GROUP | ALWAYS_UNLOCKED | TOUCH_FEEDBACK_DISABLED
                         | OWN_FOCUS : -1,
                 sdk >= 33 ? BASE | TRUSTED | OWN_DISPLAY_GROUP | ALWAYS_UNLOCKED | TOUCH_FEEDBACK_DISABLED : -1,
                 BASE | TRUSTED,
@@ -425,6 +485,29 @@ public final class DisplayService extends IDisplayService.Stub {
         } catch (Throwable t) {
             // not lastError: that one explains failures, and the display itself is fine
             Log.w(TAG, "keyboard stays on the phone: " + describe(t), t);
+        }
+    }
+
+    // Android Auto can retain IME control on a different display. Refocus the existing
+    // foreground phone task without starting an activity or tapping anything on the phone.
+    @Override
+    public synchronized boolean focusPhone(int expectedDisplay) {
+        if (!carOn || keyboardHere || display == null || displayId != expectedDisplay
+                || Build.VERSION.SDK_INT < 33) return false;
+        try {
+            Object atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
+            List<?> tasks = (List<?>) atm.getClass().getMethod("getTasks", int.class,
+                    boolean.class, boolean.class, int.class).invoke(atm, 1, false, false, Display.DEFAULT_DISPLAY);
+            if (tasks == null || tasks.isEmpty()) return false;
+            android.app.TaskInfo top = (android.app.TaskInfo) tasks.get(0);
+            if (top.taskId < 0 || !top.isRunning || top.topActivity == null
+                    || android.app.TaskInfo.class.getField("displayId").getInt(top) != Display.DEFAULT_DISPLAY
+                    || !android.app.TaskInfo.class.getField("isVisible").getBoolean(top)) return false;
+            atm.getClass().getMethod("setFocusedTask", int.class).invoke(atm, top.taskId);
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "Phone IME focus unavailable: " + e.getClass().getSimpleName());
+            return false;
         }
     }
 

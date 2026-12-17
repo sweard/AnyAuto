@@ -117,6 +117,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         Shell.addListener(this);
         Mirror.addCarListener(carChanged);
         Shell.connect();
+        FocusRecovery.check(this);
         new Thread(() -> {
             List<Apps.App> apps = Apps.chosen(this);
             runOnUiThread(() -> {
@@ -223,7 +224,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             if (service != null) {
                 new AlertDialog.Builder(this)
                         .setTitle("高德智能焦点")
-                        .setSingleChoiceItems(new String[]{"智能焦点（青色框）", "自由鼠标（白色圆环）"},
+                        .setSingleChoiceItems(new String[]{"智能焦点（青色框，自动恢复）", "自由鼠标（白色圆环）"},
                                 Prefs.amapFreePointer(this) ? 1 : 0, (dialog, which) -> {
                                     Prefs.setAmapFreePointer(this, which == 1);
                                     Mirror.settingsChanged();
@@ -239,7 +240,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
                 new AlertDialog.Builder(this)
                         .setTitle(R.string.amap_focus_title)
                         .setMessage(getString(R.string.amap_focus_description)
-                                + "\n\n需要系统无障碍权限。请在设置中手动开启「AnyAuto · 高德智能焦点」。"
+                                + "\n\n需要系统无障碍权限。请在设置中手动开启「" + getString(R.string.amap_focus_title) + "」。"
                                 + "开启后可在这里切换智能焦点和自由鼠标。")
                         .setPositiveButton("前往设置", (d, w) -> {
                             Prefs.setAmapFreePointer(this, false);

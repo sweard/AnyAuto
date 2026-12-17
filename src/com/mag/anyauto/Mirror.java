@@ -54,8 +54,8 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>Android Auto doesn't end pan mode when the user goes idle (10 s): it only hides its own
  * buttons, nudges then move the knob's focus instead, and the next press of the pan button ends
- * the pan mode that is still on. So after {@value #PAN_IDLE_MS} ms without the knob the pointer
- * hides, and that press doesn't tap.
+ * the pan mode that is still on. After {@value #PAN_IDLE_MS} ms the free pointer hides.
+ * Smart focus offers an explicit confirmation for the same control.
  *
  * <p>The display outlives the screen surface: without one (another app in front, the apps grid)
  * it is paused, and the app is still there when the surface comes back. {@link #release()}
@@ -168,6 +168,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private float px = -1, py = -1;   // the pointer in screen-surface pixels (-1: not placed yet)
     private boolean pointerShown;
     private final SmartFocus focus = new SmartFocus();
+    private final Object phoneInput = new Object();
+    private volatile SmartFocus.Confirmation idleTarget;
     private boolean smartPointer, focusWarned;
     private int retryDirection = -1;
     private final Runnable pointerClick = this::pointerClick;
@@ -190,6 +192,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         }
     };
     private Boolean pushedStretch;    // "Stretch portrait apps"
+    private boolean pushedSharedFocus;
     private int displayId = -1;
     private volatile ComponentName launched;
     private volatile Problem problem;
@@ -209,6 +212,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         io = new Handler(thread.getLooper());
         touch = new Touch(io, this);
         Shell.addListener(this);
+        if (car) FocusRecovery.check(this.context);
         newest = this;
     }
 
@@ -266,6 +270,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         touch.cancel();
         CountDownLatch done = new CountDownLatch(1);
         io.post(() -> {
+            cancelPhoneInput();
             compositor.detach();
             drop(screen);
             screen = null;
@@ -294,6 +299,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** Shows this app on the display (starting it there, or moving its task there). */
     public void open(ComponentName c) {
+        if (AmapFocusService.AMAP.equals(c.getPackageName())) FocusRecovery.check(context);
         io.post(() -> {
             clearSelection();
             focus.reset();
@@ -329,8 +335,76 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private void tap(float x, float y) {
         clearSelection();
         if (navBar.contains((int) x, (int) y)) navTap(Compositor.navButton(navBar, navSkip, dpi, y));
-        else if (content.contains((int) x, (int) y))
-            touch.click((x - content.left) * contentScale, (y - content.top) * contentScale);
+        else if (content.contains((int) x, (int) y)) {
+            float vx = (x - content.left) * contentScale, vy = (y - content.top) * contentScale;
+            if (phoneInputAllowed()) {
+                SmartFocus.Frame frame = readFocus();
+                FocusTarget box = frame.inputAt(virtualW, virtualH, Math.round(vx), Math.round(vy));
+                if (box != null) {
+                    openPhoneInput(frame, box, vx, vy, false);
+                    return;
+                }
+            }
+            touch.click(vx, vy);
+        }
+    }
+
+    private boolean phoneInputAllowed() {
+        if (!car || android.os.Build.VERSION.SDK_INT < 33 || screen == null || hold
+                || !pushedOn || !Boolean.FALSE.equals(pushedKeyboard)
+                || launched == null || !AmapFocusService.AMAP.equals(launched.getPackageName())
+                || Prefs.keyboardOnCar(context) || Prefs.amapFreePointer(context)
+                || AmapFocusService.current() == null) return false;
+        android.app.KeyguardManager km = context.getSystemService(android.app.KeyguardManager.class);
+        return km != null && !km.isKeyguardLocked() && !km.isDeviceLocked()
+                && context.getSystemService(android.os.PowerManager.class).isInteractive();
+    }
+
+    private void cancelPhoneInput() {
+        io.removeCallbacksAndMessages(phoneInput);
+    }
+
+    // Refocus before opening search. Once Android cancels the first IME request, tapping
+    // the same field again without a focus change may do nothing.
+    private void openPhoneInput(SmartFocus.Frame before, FocusTarget box, float x, float y, boolean retry) {
+        int id = displayId;
+        IDisplayService service = pushedTo;
+        if (service == null) return;
+        boolean focused;
+        try {
+            focused = service.focusPhone(id);
+        } catch (RemoteException e) {
+            lost(service);
+            return;
+        }
+        Log.d(TAG, "Phone IME " + (retry ? "retry" : "prepare") + ", focused=" + focused);
+        if (!focused) {
+            if (!retry) touch.click(x, y);
+            return;
+        }
+        io.postDelayed(() -> {
+            if (displayId != id || !phoneInputAllowed()) return;
+            SmartFocus.Frame fresh = readFocus();
+            if (fresh.phoneIme || fresh.window != before.window || fresh.match(box) == null
+                    || (retry && !before.sameEditor(fresh))) return;
+            touch.click(x, y);
+            if (!retry) checkPhoneInput(id, before.window, null, 0);
+        }, phoneInput, 180);
+    }
+
+    // Stop as soon as the keyboard appears. Retry once, only on the same focused editor.
+    private void checkPhoneInput(int id, int window, SmartFocus.Frame previous, int pass) {
+        io.postDelayed(() -> {
+            if (displayId != id || !phoneInputAllowed()) return;
+            SmartFocus.Frame frame = readFocus();
+            if (frame.phoneIme || frame.window != window) return;
+            if (pass < 2) {
+                checkPhoneInput(id, window, frame, pass + 1);
+            } else if (previous.sameEditor(frame)) {
+                FocusTarget field = frame.focusedEditor;
+                openPhoneInput(frame, field, field.x(), field.y(), true);
+            }
+        }, phoneInput, pass == 0 ? 250 : 350);
     }
 
     /**
@@ -341,11 +415,13 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     public void panMode(boolean on) {
         io.post(() -> {
             if (on == panning) return;
+            if (on) cancelPhoneInput();
             panning = on;
             io.removeCallbacks(hidePointer);
             io.removeCallbacks(pointerClick);
             io.removeCallbacks(panIdleNow);
             if (on) {
+                endConfirmation();
                 panTouched = false;
                 panActive();
                 pushX = pushY = 0;
@@ -360,7 +436,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             } else {
                 if (!panTouched && !panIdle) io.postDelayed(pointerClick, PAN_CLICK_MS);
                 else Log.d(TAG, "pan mode ended without a click (" + (panIdle ? "idle" : "touch") + ")");
-                io.postDelayed(hidePointer, POINTER_HIDE_MS);
+                if (idleTarget == null) io.postDelayed(hidePointer, POINTER_HIDE_MS);
                 // the action strip gets Apps; refreshed only now, so pan mode isn't disturbed
                 if (knobFound) {
                     knobFound = false;
@@ -378,6 +454,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         buttonsOn = on;
         io.post(() -> {
             if (on == stepping) return;
+            endConfirmation();
             stepping = on;
             io.removeCallbacks(hidePointer);
             if (on) {
@@ -430,6 +507,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         io.removeCallbacks(panIdleNow);
         io.postDelayed(panIdleNow, PAN_IDLE_MS);
         if (panIdle) {
+            endConfirmation();
             panIdle = false;
             showPointer(true);
         }
@@ -439,7 +517,42 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private void panIdleNow() {
         if (!panning) return;
         panIdle = true;
-        if (!stepping) showPointer(false);
+        if (stepping) return;
+        if (car && !panTouched && smartPointer && pointerShown && focus.selected() != null) {
+            idleTarget = focus.hold(readFocus(), SystemClock.elapsedRealtime());
+            if (idleTarget != null) {
+                io.removeCallbacks(refreshFocus);
+                io.postDelayed(refreshFocus, 1000);
+                main.post(listener::onMirrorChanged);
+                return;
+            }
+        }
+        showPointer(false);
+    }
+
+    // The host reports only a boolean when pan ends. Require an explicit action after idle.
+    public Runnable idleConfirmation() {
+        SmartFocus.Confirmation expected = idleTarget;
+        if (expected == null) return null;
+        return () -> io.post(() -> {
+            if (expected != idleTarget) return;
+            boolean valid = confirmationValid(expected);
+            showPointer(false);
+            if (valid) tap(px, py);
+            else say("高德控件已变化，请重新选择", false);
+        });
+    }
+
+    private boolean confirmationValid(SmartFocus.Confirmation target) {
+        return screen != null && smartPointer && pointerShown && !panTouched && !hold
+                && !Prefs.amapFreePointer(context) && target.valid(readFocus(), SystemClock.elapsedRealtime());
+    }
+
+    private void endConfirmation() {
+        if (idleTarget == null) return;
+        idleTarget = null;
+        io.removeCallbacks(refreshFocus);
+        main.post(listener::onMirrorChanged);
     }
 
     /** The end of pan mode: a tap where the pointer is, unless the screen went away meanwhile. */
@@ -464,6 +577,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** Shows or hides the pointer, placing it first: in the middle the first time, else where it was. */
     private void showPointer(boolean on) {
+        if (idleTarget != null) {
+            if (on && confirmationValid(idleTarget)) return;
+            endConfirmation();
+            on = false;
+        }
         // While a pan press is pending, keep the original target for the final recheck.
         if (on && io.hasCallbacks(pointerClick)) return;
         pointerShown = on;
@@ -488,6 +606,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     }
 
     private void clearSelection() {
+        cancelPhoneInput();
+        if (idleTarget != null) showPointer(false);
         io.removeCallbacks(pointerClick);
         focus.clear();
         io.removeCallbacks(refreshFocus);
@@ -507,6 +627,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     }
 
     private void refreshFocus() {
+        if (idleTarget != null) {
+            if (confirmationValid(idleTarget)) io.postDelayed(refreshFocus, 1000);
+            else showPointer(false);
+            return;
+        }
         if (smartPointer && pointerShown && screen != null && (panning || stepping)
                 && !io.hasCallbacks(pointerClick)) updateFocus(retryDirection);
     }
@@ -577,6 +702,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      * against an edge scrolls the app instead.
      */
     private void movePointer(float dx, float dy) {
+        cancelPhoneInput();
         Rect a = pointerArea();
         if (a.isEmpty()) return;
         if (panning) panActive();
@@ -758,6 +884,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     /** A drag's distances; in pan mode, the knob's or touchpad's (they move the pointer). */
     public void scroll(float dx, float dy) {
         io.post(() -> {
+            cancelPhoneInput();
             if (panning) movePointer(dx, dy);
             else touch.scroll(dx * contentScale, dy * contentScale);
         });
@@ -765,12 +892,14 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     public void fling(float vx, float vy) {
         io.post(() -> {
+            cancelPhoneInput();
             if (!panning) touch.fling(vx * contentScale, vy * contentScale);
         });
     }
 
     public void scale(float fx, float fy, float factor) {
         io.post(() -> {
+            cancelPhoneInput();
             float x = fx, y = fy;
             if (x < 0 || y < 0) {
                 // no focal point (the car has no touch screen): the pointer's, or the app's middle
@@ -809,6 +938,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      */
     public void toggleKeyboard(java.util.function.Consumer<String> done) {
         io.post(() -> {
+            cancelPhoneInput();
             String[] r = {"error: no display"};
             call(s -> r[0] = s.toggleKeyboard());
             main.post(() -> done.accept(r[0]));
@@ -856,6 +986,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (carShowing == this) setCarShowing(null);
         if (newest == this) newest = null;
         io.post(() -> {
+            cancelPhoneInput();
             touch.cancel();
             io.removeCallbacks(refreshFocus);
             IDisplayService s = pushedTo;
@@ -1122,11 +1253,19 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             // before the display is made: Android reads it only then. A change while the display
             // is up makes a new one, and the app moved to the phone with the old one: open it again
             Boolean stretch = Prefs.stretchPortrait(context);
-            if (!stretch.equals(pushedStretch)) {
-                int id = s.stretchPortrait(stretch);
+            Boolean keyboard = car && Prefs.keyboardOnCar(context);
+            // With OWN_FOCUS on Android 17, Android Auto can hide the phone IME as
+            // soon as Amap opens it. Keep independent focus for all other displays.
+            boolean share = android.os.Build.VERSION.SDK_INT >= 37 && car && !keyboard
+                    && app != null && AmapFocusService.AMAP.equals(app.getPackageName())
+                    && !Prefs.amapFreePointer(context) && AmapFocusService.current() != null;
+            if (!stretch.equals(pushedStretch) || share != pushedSharedFocus) {
+                int id = s.configureDisplay(stretch, share);
                 pushedStretch = stretch;
+                pushedSharedFocus = share;
                 if (displayId >= 0 && id != displayId) {
-                    Log.i(TAG, "display " + displayId + " remade as " + id + " (stretch portrait apps " + stretch + ")");
+                    cancelPhoneInput();
+                    Log.i(TAG, "display " + displayId + " remade as " + id + " (shared focus " + share + ")");
                     displayId = id;
                     launched = null;
                     pushedKeyboard = null;
@@ -1155,8 +1294,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             }
             // the car: where the setting says; the preview: on the phone, since a finger on the
             // phone takes the focus and would close a keyboard on the display (DisplayService)
-            Boolean keyboard = car && Prefs.keyboardOnCar(context);
             if (!keyboard.equals(pushedKeyboard)) {
+                cancelPhoneInput();
                 s.keyboardHere(keyboard);
                 pushedKeyboard = keyboard;
             }

@@ -37,6 +37,7 @@ public final class HelpActivity extends Activity {
         para(col, "在 ⋮ → 手机屏幕管理 中选择保持亮屏，或选择智能模式。智能模式需要安全锁屏，支持手机和车机两种键盘。黑屏时按一次电源键，等锁屏界面出现后解锁。重新锁屏时车机可能短暂停顿，手机可能短暂亮屏。");
         para(col, "In the default mode, if your screen keeps lighting up again, AnyAuto switches to 保持亮屏 to prevent flicker.");
         para(col, "选择 ⋮ → Keyboard → On the phone 后，停车时先解锁手机，再在车机上选择输入框。输入完成后按电源键锁屏，智能模式会尝试恢复黑屏保活。其他模式使用手机键盘时保持亮屏。");
+        para(col, "高德智能焦点会在打开搜索框前尝试恢复手机输入焦点。若键盘仍未显示，会检查输入框并最多重试一次。Android 17 及以上切换键盘位置时，高德画面可能短暂停顿。");
         para(col, "Back is the app's own Back. Apps goes to the apps grid. Close closes the app, like swiping it away in Recents. Hide gives the app the whole width; Android Auto's round bar button at the top of the car screen brings the bar back.");
         para(col, "That bar button is Android Auto's own: it floats over the app until it hides, and a tap on the screen shows it again. Beside a media card (Android Auto's split screen) the app also fills the band under that button. To keep it out of the app's way, turn off ⋮ → Full screen in the car.");
         para(col, "Video blurry on a small car screen? Choose ⋮ → Display resolution, such as 720p or 1080p. Apps then draw at that size and AnyAuto scales the picture down to the car screen, so YouTube and other video apps pick a sharper quality. Buttons and text stay the same size. Higher resolutions make the phone work harder. Car native, the default, draws at the car screen's own size.");
@@ -50,7 +51,9 @@ public final class HelpActivity extends Activity {
         }
 
         heading(col, "Cars without a touch screen");
-        para(col, "高德智能焦点（Android 11 及以上）：在 ⋮ → 高德智能焦点 中启用无障碍服务。进入 ✥ 模式时优先选中搜索框，找不到时选择附近的控件。用方向键移动青色框，按下确认。再次进入时尽量恢复上次的焦点。");
+        para(col, "在 ⋮ → 高德智能焦点 中启用无障碍服务（Android 11 及以上）。首次进入 ✥ 模式时优先选中搜索框，支持横屏分栏。用方向键移动青色框，按下确认。再次进入时尽量恢复上次的焦点。");
+        para(col, "平移模式下停顿 10 秒，青框最多再保留 20 秒。选择车机工具栏的「确认」点击原控件。页面布局改变或确认过期时，请重新选择。");
+        para(col, "开启智能焦点后，自动恢复随之启用。启动 AnyAuto、连接车机或打开高德时，若本服务已开启但 3 秒后仍未连接，AnyAuto 会通过 Shizuku 尝试关闭再开启本服务。切换到自由鼠标或关闭本服务后停止尝试。若恢复失败，请在手机无障碍设置中手动重新开启。");
         para(col, "没有可选控件时，可在同一菜单切换到自由鼠标（白色圆环），无需关闭无障碍服务。若提示车机上没有高德窗口，请从 AnyAuto 的 Apps 重新打开高德。");
         para(col, "In free pointer mode, select Android Auto's pan button (✥) at the bottom right and press: a ring, AnyAuto's pointer, appears. Push the knob to move it; quick pushes go further. Press the knob to click where the ring is, and press the pan button again for the next click.");
         para(col, "Push past the top or bottom edge to scroll. Push the ring into the navigation bar and it lands on a button; up and down go from button to button. The car's Back button is the app's Back, and once you have used the pointer, Android Auto's buttons include Apps too.");
