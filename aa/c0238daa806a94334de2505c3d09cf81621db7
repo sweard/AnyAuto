@@ -1,0 +1,57 @@
+src/com/mag/anyauto/HelpActivity.java
+  s_5d73b40c02d05f::t_807e6eab52c04f 37-38
+src/com/mag/anyauto/Prefs.java
+  s_5d73b40c02d05f::t_5bad97877e63de 21-22,228-230,237-239
+  s_5d73b40c02d05f::t_807e6eab52c04f 233-236
+res/values/smart_screen.xml
+  s_5d73b40c02d05f::t_807e6eab52c04f 1-9,13-15
+  s_5d73b40c02d05f::t_115ef759d6239e 10-12
+README.md
+  s_5d73b40c02d05f::t_115ef759d6239e 100,132-142,184-189
+src/com/mag/anyauto/IDisplayService.aidl
+  s_5d73b40c02d05f::t_807e6eab52c04f 49
+  s_5d73b40c02d05f::t_5bad97877e63de 8,86-88
+src/com/mag/anyauto/IPhoneLock.aidl
+  s_5d73b40c02d05f::t_5bad97877e63de 1-6
+src/com/mag/anyauto/PhonePower.java
+  s_5d73b40c02d05f::t_807e6eab52c04f 28-31,112
+  s_5d73b40c02d05f::t_115ef759d6239e 147
+  s_5d73b40c02d05f::t_5bad97877e63de 70,79-81,108-111,126-134,146,160-161,163,165-178,192-249,256
+build.sh
+  s_5d73b40c02d05f::t_807e6eab52c04f 76
+  s_5d73b40c02d05f::t_782e81dada5fa7 75
+src/com/mag/anyauto/DisplayService.java
+  s_5d73b40c02d05f::t_115ef759d6239e 600-601,604,607,609,798-799
+  s_5d73b40c02d05f::t_807e6eab52c04f 92
+  s_5d73b40c02d05f::t_5bad97877e63de 94,311,323-324,329-335,594-595
+src/com/mag/anyauto/Shell.java
+  s_5d73b40c02d05f::t_5bad97877e63de 35
+tests/SmartScreenTest.java
+  s_5d73b40c02d05f::t_5bad97877e63de 1-3,5-19,34,36-63,84-86
+  s_5d73b40c02d05f::t_115ef759d6239e 4,20-33,35,64-83
+src/com/mag/anyauto/Mirror.java
+  s_5d73b40c02d05f::t_5bad97877e63de 201-204,206-207,1112-1113,1162,1221-1225
+  s_5d73b40c02d05f::t_807e6eab52c04f 205,1263
+src/com/mag/anyauto/MainActivity.java
+  s_5d73b40c02d05f::t_115ef759d6239e 232-233
+  s_5d73b40c02d05f::t_807e6eab52c04f 40,153,184-195,239,309-327,335,410,417
+src/com/mag/anyauto/SmartScreen.java
+  s_5d73b40c02d05f::t_115ef759d6239e 5-13
+  s_5d73b40c02d05f::t_5bad97877e63de 1-4,14-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aac0238daa806a94334de2505c3d09cf81621db7",
+  "prompts": {},
+  "sessions": {
+    "s_5d73b40c02d05f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a21ac7-7e82-7622-a15d-b79c7d0ddead",
+        "model": "unknown"
+      },
+      "human_author": "fangjian <fangjian@wondertechlabs.com>"
+    }
+  }
+}
