@@ -1,0 +1,57 @@
+src/com/mag/anyauto/car/MirrorScreen.java
+  s_d59e0260bb36c6::t_49f647a87af51d 3,51,56,116-117,120-121
+res/values/strings.xml
+  s_5d73b40c02d05f::t_0ba4548e38983c 3-9,11-26,28-29,31-70,73-97,99-132,134,136,143,146-147,152-162
+  s_d59e0260bb36c6::t_fbf44a84571588 10,27,30,71-72,98,133,135,137-142,144-145,148-151
+src/com/mag/anyauto/Mirror.java
+  s_d59e0260bb36c6::t_49f647a87af51d 1222-1224,1257-1258,1270,1336,1338,1345,1348,1351-1352,1355,1357-1358
+  s_5d73b40c02d05f::t_4b179e63f66f68 396,424,684-685,764-776,778,785,787,789-790,794-801,1284
+  s_5d73b40c02d05f::t_422d2f4663cb5a 802
+res/values-b+zh+Hans/strings.xml
+  s_d59e0260bb36c6::t_49f647a87af51d 1-8,10-25,27-69,72-136,140-146,148-161
+  s_d59e0260bb36c6::t_fbf44a84571588 9,26,70-71,137-139,147
+src/com/mag/anyauto/Compositor.java
+  s_d59e0260bb36c6::t_49f647a87af51d 90-92,284-291,562-567,596
+src/com/mag/anyauto/PickerActivity.java
+  s_d59e0260bb36c6::t_49f647a87af51d 48,78,120,133,181,183,187,191
+src/com/mag/anyauto/car/AppsScreen.java
+  s_d59e0260bb36c6::t_49f647a87af51d 4,25,62-63,65-66,87,91
+src/com/mag/anyauto/car/AnySession.java
+  s_d59e0260bb36c6::t_49f647a87af51d 3,5,7-8,40-55,59
+src/com/mag/anyauto/MainActivity.java
+  s_5d73b40c02d05f::t_4b179e63f66f68 146,150,153,155-158,160,162-164,213,215-217,224,226,232,237,239,245,252,284,286,288,301,303-304,380-382,568
+  s_d59e0260bb36c6::t_49f647a87af51d 66,85,199-201,268,274,312-314,317-318,323,326-328,331-333,336-338,341-343,349-352,357,364,366,392,463,467,500-501
+src/com/mag/anyauto/PreviewActivity.java
+  s_d59e0260bb36c6::t_49f647a87af51d 152,170,172,177,187-188,194
+src/com/mag/anyauto/HelpActivity.java
+  s_d59e0260bb36c6::t_fbf44a84571588 29-33,35-42,44,46,49,52-56,58-59,61-65
+  s_d59e0260bb36c6::t_49f647a87af51d 21
+src/com/mag/anyauto/Updater.java
+  s_d59e0260bb36c6::t_49f647a87af51d 106,119,169-172,175,208
+tests/test_localization.py
+  s_d59e0260bb36c6::t_49f647a87af51d 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4acdb95d09d7a145431751c891c4c4e74b9f3097",
+  "prompts": {},
+  "sessions": {
+    "s_5d73b40c02d05f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a21ac7-7e82-7622-a15d-b79c7d0ddead",
+        "model": "unknown"
+      },
+      "human_author": "fangjian <fangjian@wondertechlabs.com>"
+    },
+    "s_d59e0260bb36c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21ac7-7e82-7622-a15d-b79c7d0ddead",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "fangjian <fangjian@wondertechlabs.com>"
+    }
+  }
+}
