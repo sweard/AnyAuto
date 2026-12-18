@@ -1,0 +1,50 @@
+tests/FocusCandidatesTest.java
+  s_d59e0260bb36c6::t_39d4c47ddbf299 15-16,20-58,62-64,67-68,70,75-77,79-80,84-87,90-91,104,107-108,114
+  s_d59e0260bb36c6::t_498106dc92b52b 1-14,17-19,59-61,65-66,69,71-74,78,81-83,88-89,92-103,105-106,109-113,115-119
+src/com/mag/anyauto/FocusCandidates.java
+  s_d59e0260bb36c6::t_4358c6ea31958b 10,13,17-18,26-32,34-37,39,41-47,52-58,62,64-65,67-74
+  s_d59e0260bb36c6::t_d98655d541103b 1-9,11-12,14-16,19-25,33,38,40,48-51,59-61,63,66,75-76
+tests/FocusTargetTest.java
+  s_d59e0260bb36c6::t_5db3ba3cc5e021 21-36
+src/com/mag/anyauto/FocusTarget.java
+  s_d59e0260bb36c6::t_bafca7ddd677a8 39,45,48,54,59
+  s_d59e0260bb36c6::t_a6c3a58ae1a27d 49-53,57
+  s_d59e0260bb36c6::t_b85e03378b4cf6 56
+README.md
+  s_d59e0260bb36c6::t_9aafe7f21bbabd 135
+  s_d59e0260bb36c6::t_ee3ba569c55ffa 132-134
+  s_4a05c8c1813616::t_ffc14c9ec8cc2c 129-131
+src/com/mag/anyauto/SmartFocus.java
+  s_d59e0260bb36c6::t_e430e2fc6302ab 134-142,146
+src/com/mag/anyauto/AmapFocusService.java
+  s_d59e0260bb36c6::t_78f786f0d7291d 99,115
+  s_d59e0260bb36c6::t_34fba73553b91d 95
+  s_d59e0260bb36c6::t_f4bff9e1361811 78-80,97-98,119-122,142-143,150-163
+  s_d59e0260bb36c6::t_5801a4cf5f1192 54,87,106,123,128,144,164
+  s_d59e0260bb36c6::t_80875b9fbeb9f1 132-141
+  s_d59e0260bb36c6::t_cceaedeb9ee726 81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "60c8bf6a48ce22daf40133c00db92f74332ab66c",
+  "prompts": {},
+  "sessions": {
+    "s_4a05c8c1813616": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278d2-5872-7050-89f5-b6ce0f66fd9d",
+        "model": "unknown"
+      },
+      "human_author": "fangjian <fangjian@wondertechlabs.com>"
+    },
+    "s_d59e0260bb36c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21ac7-7e82-7622-a15d-b79c7d0ddead",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": null
+    }
+  }
+}
