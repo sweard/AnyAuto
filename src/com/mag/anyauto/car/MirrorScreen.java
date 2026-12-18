@@ -77,6 +77,20 @@ final class MirrorScreen extends Screen implements SurfaceCallback, Mirror.Nav {
     @NonNull
     @Override
     public Template onGetTemplate() {
+        Runnable repeat = mirror.repeatAction();
+        if (mirror.suspendPan() || repeat != null) {
+            // NavigationTemplate requires a non-empty strip. Avoid competing for knob focus.
+            Action inactive = new Action.Builder().setIcon(icon(R.drawable.ic_nav_bar))
+                    .setEnabled(false).build();
+            NavigationTemplate.Builder temporary = new NavigationTemplate.Builder()
+                    .setActionStrip(new ActionStrip.Builder().addAction(inactive).build());
+            if (repeat != null) {
+                Action again = new Action.Builder().setIcon(icon(R.drawable.ic_check))
+                        .setOnClickListener(repeat::run).build();
+                temporary.setMapActionStrip(new ActionStrip.Builder().addAction(again).build());
+            }
+            return temporary.build();
+        }
         boolean buttons = Prefs.pointerButtons(getCarContext());
         if (buttons && mirror.pointerButtons()) return pointerTemplate();
         ActionStrip.Builder strip = new ActionStrip.Builder();

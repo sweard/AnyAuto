@@ -151,8 +151,25 @@ when Amap exposes both labels in the confirmation bar.
 Enter pan mode (✥) to highlight the nearest control. Amap alone gives priority
 to its search bar, including in a landscape side panel, and avoids starting
 on the divider. Nudge the knob to move the highlight and press
-to confirm. At an edge it stays on the current control. The Pointer arrows work too.
-In Try, use the D-pad and Enter. Rotating the knob still controls Android Auto.
+to confirm. The Pointer arrows work too. In Try, use the D-pad and Enter.
+
+On **Amap's car screen**, pressing a highlighted control such as + or −
+temporarily replaces ✥ with a check mark. Press again to repeat. Moving the
+highlight or confirming restarts the three-second timer. A change to the
+window or controls, a phone keyboard or loss of host focus can end it early.
+Search fields keep their normal keyboard behavior.
+
+In pan mode, landing on the bottom control still lets you click it. Push down
+again to release focus without clicking. The car may need one more push to
+reach the Android Auto bar. While the check mark is visible, down goes
+directly to Android Auto.
+
+On compatible hosts you can also turn the knob to step between Amap controls.
+During active smart focus on Amap's car screen, Shizuku reads Android Auto's
+projection diagnostics locally for movement and focus loss. It passes only
+numeric input events and timing to AnyAuto. No diagnostic dump is saved.
+This depends on the host's log format and was tested with Android Auto 18.1
+and the desktop head unit at 160 dpi. If turns do nothing, use nudges in pan mode.
 
 With **Keyboard → On the phone**, unlock the phone while parked before opening
 Amap search. On Android 13+ smart focus tries to refocus the visible phone task

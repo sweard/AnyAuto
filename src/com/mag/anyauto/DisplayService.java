@@ -101,7 +101,8 @@ public final class DisplayService extends IDisplayService.Stub {
     private boolean keepPhoneOn;
     private IPhoneLock smartLock;
     // the car shows AnyAuto (keepRunning)
-    private boolean carOn;
+    private volatile boolean carOn;
+    private volatile int displayOwnerUid = -1;
     // the display has a display group of its own, so it keeps running while the phone sleeps
     // (Android 14 emulator: group 1); on Android 17 builds it shares the phone's group 0
     private boolean ownGroup;
@@ -192,6 +193,7 @@ public final class DisplayService extends IDisplayService.Stub {
             Surface old = surface;
             if (display == null) {
                 display = create(w, h, d, s);
+                displayOwnerUid = Binder.getCallingUid();
                 made(w, h, d);
             } else {
                 display.setSurface(s);
@@ -214,6 +216,23 @@ public final class DisplayService extends IDisplayService.Stub {
             lastError = "display: " + describe(t);
             Log.w(TAG, lastError, t);
             return -1;
+        }
+    }
+
+    @Override
+    public long[] rotarySnapshot(int expectedDisplay, long since) {
+        // Bind reads to the installation that created this display, regardless of its package name.
+        int uid = Binder.getCallingUid();
+        if (!carOn || uid != displayOwnerUid || expectedDisplay < 0 || expectedDisplay != displayId)
+            return null;
+        long token = Binder.clearCallingIdentity();
+        try {
+            long[] rows = RotaryProbe.snapshot(Math.max(since, SystemClock.elapsedRealtime() - 3500));
+            return carOn && uid == displayOwnerUid && expectedDisplay == displayId ? rows : null;
+        } catch (Exception unavailable) {
+            return null;
+        } finally {
+            Binder.restoreCallingIdentity(token);
         }
     }
 
@@ -893,6 +912,7 @@ public final class DisplayService extends IDisplayService.Stub {
             display = null;
         }
         displayId = -1;
+        displayOwnerUid = -1;
         if (surface != null && (reader == null || surface != reader.getSurface())) surface.release();
         surface = null;
         if (reader != null) {

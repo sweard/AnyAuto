@@ -93,4 +93,7 @@ interface IDisplayService {
 
     // Refocus only the phone's current visible task for an Amap phone-keyboard request.
     boolean focusPhone(int expectedDisplay) = 20;
+
+    // Active car display only. Triples of event time, movement or focus loss, and log time.
+    long[] rotarySnapshot(int expectedDisplay, long since) = 21;
 }
