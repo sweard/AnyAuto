@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.SystemClock;
+import android.text.TextUtils;
 import android.view.Display;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -78,13 +79,14 @@ public final class AmapFocusService extends AccessibilityService {
             // Never navigate or authorize a tap using a truncated tree.
             if (scan.incomplete) return new Frame(Status.BUSY);
             List<FocusTarget> boxes = scan.targets.boxes;
+            int splitX = scan.ucar == null ? StepOrder.SPATIAL : scan.ucar.normalize(boxes, width);
             if (boxes.isEmpty() && scan.protectedContent) return new Frame(Status.BLOCKED);
             List<AccessibilityWindowInfo> phone = AMAP.equals(pkg) ? all.get(Display.DEFAULT_DISPLAY) : null;
             boolean ime = false;
             if (phone != null) for (AccessibilityWindowInfo window : phone) {
                 if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) ime = true;
             }
-            return new Frame(w.getId(), boxes, ime, scan.editor);
+            return new Frame(w.getId(), boxes, ime, scan.editor, splitX);
         }
         return new Frame(Status.MISSING);
     }
@@ -93,6 +95,8 @@ public final class AmapFocusService extends AccessibilityService {
         final String pkg;
         final int width, height, minSize;
         final FocusCandidates targets;
+        final UcarTargets ucar;
+        int routeDepth = -1;
         FocusTarget editor;
         static final int TIME_MS = 260;
         final long until = SystemClock.uptimeMillis() + TIME_MS;
@@ -104,6 +108,7 @@ public final class AmapFocusService extends AccessibilityService {
             this.width = width;
             this.height = height;
             targets = new FocusCandidates(width, height, dpi, AMAP.equals(pkg));
+            ucar = AMAP.equals(pkg) ? new UcarTargets() : null;
             minSize = Math.max(1, 12 * dpi / 160);
         }
 
@@ -116,24 +121,40 @@ public final class AmapFocusService extends AccessibilityService {
                 incomplete = true;
                 return;
             }
-            FocusTarget box = null;
-            if (node.isVisibleToUser() && node.isEnabled() && FocusCandidates.actionable(
+            boolean visible = node.isVisibleToUser() && node.isEnabled();
+            boolean actionable = visible && FocusCandidates.actionable(
                     node.isClickable(), node.getActionList().contains(
                             AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK),
-                    node.isEditable(), node.isScrollable())) {
-                Rect r = new Rect();
-                node.getBoundsInScreen(r);
-                if (r.intersect(0, 0, width, height) && r.width() >= minSize && r.height() >= minSize
-                        && r.width() * (long) r.height() < width * (long) height / 3) {
-                    box = new FocusTarget(r.left, r.top, r.right, r.bottom, node.isEditable());
-                }
-            }
+                    node.isEditable(), node.isScrollable());
+            String raw = visible && ucar != null ? node.getViewIdResourceName() : null;
+            String id = raw == null ? "" : raw.substring(raw.lastIndexOf('/') + 1);
             int count = node.getChildCount();
             String role = String.valueOf(node.getClassName());
+            int oldDepth = routeDepth;
+            if (id.equals("hc_result_search_list")) routeDepth = depth;
+            FocusTarget box = null;
+            if (actionable || !id.isEmpty()) {
+                Rect r = new Rect();
+                node.getBoundsInScreen(r);
+                if (r.intersect(0, 0, width, height) && r.width() >= minSize && r.height() >= minSize) {
+                    FocusTarget bounds = new FocusTarget(r.left, r.top, r.right, r.bottom, node.isEditable());
+                    if (actionable && r.width() * (long) r.height() < width * (long) height / 3)
+                        box = bounds;
+                    if (ucar != null) {
+                        boolean blank = box != null && id.isEmpty() && count == 0
+                                && !node.isCheckable() && !box.editor && !role.endsWith("Button")
+                                && !role.endsWith("ImageView") && TextUtils.isEmpty(node.getText())
+                                && TextUtils.isEmpty(node.getContentDescription());
+                        boolean row = routeDepth >= 0 && depth > routeDepth && depth <= routeDepth + 6;
+                        ucar.record(id, bounds, box != null, blank, row);
+                    }
+                }
+            }
             int start = box == null ? -1 : targets.begin(box, node.isCheckable()
                     || "android.widget.Button".equals(role)
                     || "android.widget.ImageButton".equals(role));
             if (count > 0) visitChildren(node, count, depth);
+            routeDepth = oldDepth;
             if (start >= 0 && !incomplete) {
                 targets.finish(start, box);
                 if (box.editor && node.isFocused() && targets.boxes.contains(box)) editor = box;

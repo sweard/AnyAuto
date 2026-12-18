@@ -83,7 +83,7 @@
 
     <!-- Smart focus -->
     <string name="amap_focus_title">AnyAuto · 智能焦点</string>
-    <string name="amap_focus_description">在自动或智能焦点模式下，AnyAuto 仅读取虚拟屏上当前投屏应用的控件位置，跳过密码框。用旋钮移动青色框，按下确认。位置信息只在本次会话中使用，不写入文件或上传。使用高德地图时，还会检查手机键盘是否显示。\n\n如果已开启本服务但连接中断，AnyAuto 会通过 Shizuku 尝试关闭再开启本服务。可在系统设置中手动关闭服务以停止恢复。</string>
+    <string name="amap_focus_description">在自动或智能焦点模式下，AnyAuto 只在虚拟屏上读取当前投屏应用的控件位置，跳过密码框。用旋钮移动青色框，按下确认。位置信息只在本次会话中使用，不写入文件或上传。使用高德地图时，还会识别控件 ID、检查标签是否为空和手机键盘是否显示。不会保存或上传标签文字。\n\n如果已开启本服务但连接中断，AnyAuto 会通过 Shizuku 尝试关闭再开启本服务。可在系统设置中手动关闭服务以停止恢复。</string>
     <string name="amap_display_mode">高德地图显示模式</string>
     <string name="amap_menu">高德地图显示模式 · %1$s</string>
     <string name="amap_mode_title">下次打开高德地图时使用</string>
@@ -200,7 +200,7 @@
     <string name="help_knob">非触屏车机</string>
     <string name="help_focus_setup">Android 11 及以上可在 ⋮ → 智能焦点 中选择全局模式并开启无障碍服务。点应用旁的模式按钮可单独设置，选择「跟随全局」可撤销单独设置。</string>
     <string name="help_focus_modes">默认的自动模式优先用青色框选择控件。服务未连接或当前应用没有可选控件时，使用白色圆环。「智能焦点」只用青色框，「自由鼠标」只用圆环。</string>
-    <string name="help_focus_move">进入平移模式（✥），用方向键移动青色框，按下确认。高德地图优先选中搜索框，支持横屏分栏。再次进入时会尽量恢复上次的焦点。</string>
+    <string name="help_focus_move">进入平移模式（✥），用方向键移动青色框，按下确认。高德地图优先选中搜索框，支持横屏分栏。识别到高德车联界面时，左右拨动按分区选择上一个或下一个控件，上下拨动按位置跳转。再次进入时会尽量恢复上次的焦点。</string>
     <string name="help_focus_idle">平移模式下停顿 10 秒后，青色框最多再保留 20 秒。选择车机工具栏的「确认」即可点击原控件。页面布局改变或确认过期时，请重新选择。</string>
     <string name="help_focus_recovery">若服务已开启但 3 秒后仍未连接，AnyAuto 会通过 Shizuku 尝试关闭再开启本服务。若恢复失败，请在手机无障碍设置中手动重新开启。手动关闭本服务后不会自动开启。</string>
     <string name="help_free_pointer">使用自由鼠标时，选中 Android Auto 右下角的平移按钮（✥）并按下旋钮，屏幕上会出现圆环。拨动旋钮移动圆环，连续快速拨动可加速。按下旋钮即可点击圆环所在位置。下次点击前，请再次按下平移按钮。</string>

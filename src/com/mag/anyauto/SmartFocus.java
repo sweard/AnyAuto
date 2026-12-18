@@ -14,16 +14,22 @@ final class SmartFocus {
         final Status status;
         final boolean phoneIme;
         final FocusTarget focusedEditor;
+        final int splitX;
 
         Frame(int window, List<FocusTarget> boxes) {
             this(window, boxes, false, null);
         }
 
         Frame(int window, List<FocusTarget> boxes, boolean phoneIme, FocusTarget focusedEditor) {
+            this(window, boxes, phoneIme, focusedEditor, StepOrder.SPATIAL);
+        }
+
+        Frame(int window, List<FocusTarget> boxes, boolean phoneIme, FocusTarget focusedEditor, int splitX) {
             this.window = window;
             this.boxes = boxes;
             this.phoneIme = phoneIme;
             this.focusedEditor = focusedEditor;
+            this.splitX = splitX;
             status = boxes.isEmpty() ? Status.EMPTY : Status.READY;
         }
 
@@ -33,6 +39,7 @@ final class SmartFocus {
             boxes = Collections.emptyList();
             phoneIme = false;
             focusedEditor = null;
+            splitX = StepOrder.SPATIAL;
         }
 
         FocusTarget inputAt(int width, int height, int x, int y) {
@@ -179,7 +186,9 @@ final class SmartFocus {
         }
         if (current == null) current = search != null ? search : nearest;
         if (dx != 0 || dy != 0) {
-            FocusTarget next = FocusTarget.next(frame.boxes, current.x(), current.y(), dx, dy);
+            FocusTarget next = dx != 0 && frame.splitX != StepOrder.SPATIAL
+                    ? StepOrder.adjacent(frame.boxes, current, dx, frame.splitX)
+                    : FocusTarget.next(frame.boxes, current.x(), current.y(), dx, dy);
             if (next != null) current = next;
         }
         window = frame.window;

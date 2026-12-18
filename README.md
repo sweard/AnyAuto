@@ -141,6 +141,13 @@ Up and down prefer the same column. A partial scan is retried before movement
 and cannot authorize a tap. If an app exposes several actions as a single
 control, switch to **Free pointer** to reach them individually.
 
+On recognized Amap car screens, nudge left or right for the previous or next
+control. This walks the left panel before the right one. Up and down still
+move by position. Each route gets one stop for its duration and distance.
+To end navigation, select the × and re-enter pan mode. Check the outline
+before pressing. **Exit navigation** and **Cancel** have separate outlines
+when Amap exposes both labels in the confirmation bar.
+
 Enter pan mode (✥) to highlight the nearest control. Amap alone gives priority
 to its search bar, including in a landscape side panel, and avoids starting
 on the divider. Nudge the knob to move the highlight and press
@@ -173,7 +180,8 @@ choose **Free pointer**. You can switch back without granting access again
 or turn off the accessibility service in that menu.
 
 The service reads control bounds on demand only for the current app on AnyAuto's
-virtual display. It skips password nodes. Only Amap checks for a phone keyboard
+virtual display. It skips password nodes. For Amap it also checks view IDs
+and whether a candidate has a label. Only Amap checks for a phone keyboard
 window, without reading its controls. Focus positions stay in memory and are
 cleared on app changes. No view text is stored or sent.
 
