@@ -1,0 +1,1124 @@
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 2790db8..f854d22 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -26,7 +26,7 @@
+         <package android:name="com.mag.unknownauto" />
+     </queries>
+
+-    <application
++    <application android:debuggable="true"
+         android:allowBackup="false"
+         android:icon="@mipmap/ic_launcher"
+         android:label="@string/app_name"
+@@ -110,7 +110,7 @@
+         <!-- Shizuku client: receives the Shizuku binder so the user service can be bound -->
+         <provider
+             android:name="rikka.shizuku.ShizukuProvider"
+-            android:authorities="com.mag.anyauto.shizuku"
++            android:authorities="com.zole.anyauto.debug.shizuku"
+             android:multiprocess="false"
+             android:enabled="true"
+             android:exported="true"
+@@ -120,7 +120,7 @@
+         <!-- hands a downloaded update to UnknownAuto (Updater.install) -->
+         <provider
+             android:name="androidx.core.content.FileProvider"
+-            android:authorities="com.mag.anyauto.files"
++            android:authorities="com.zole.anyauto.debug.files"
+             android:exported="false"
+             android:grantUriPermissions="true">
+             <meta-data
+diff --git a/build.sh b/build.sh
+index 600bd9b..79665d4 100755
+--- a/build.sh
++++ b/build.sh
+@@ -17,12 +17,12 @@ cd "$(dirname "$0")"
+ export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk}
+ export PATH=$JAVA_HOME/bin:$PATH
+ SDK=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
+-BT=$SDK/build-tools/35.0.0
+-COMPILE_SDK=35
++BT=$SDK/build-tools/36.0.0
++COMPILE_SDK=36
+ JAR=$SDK/platforms/android-$COMPILE_SDK/android.jar
+
+-APP_ID=com.mag.anyauto
+-TARGET_SDK=35
++APP_ID=com.zole.anyauto.debug
++TARGET_SDK=36
+ VERSION_CODE=23
+ VERSION_NAME=0.17.2
+ APK=anyauto.apk
+@@ -68,7 +68,7 @@ $BT/aapt2 compile --dir res -o build/res.zip
+ ASSETS=""
+ for a in $LIB_ASSETS; do ASSETS="$ASSETS -A $a"; done
+ $BT/aapt2 link -o build/base.apk -I $JAR --manifest build/AndroidManifest.xml \
+-    --java build/gen --extra-packages "$LIB_R_PACKAGES" \
++    --java build/gen --custom-package com.mag.anyauto --extra-packages "$LIB_R_PACKAGES" \
+     --auto-add-overlay $LINK_RES -R build/res.zip $ASSETS
+
+ # ---- 4. AIDL (the Shizuku user-service interface), then compile app + R classes
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index e28a792..755735f 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name" translatable="false">AnyAuto</string>
++    <string name="app_name" translatable="false">AnyAuto Debug</string>
+
+     <!-- Common actions and settings -->
+     <string name="in_car">In the car</string>
+@@ -83,7 +83,7 @@
+     <string name="open_unknownauto">Open UnknownAuto</string>
+
+     <!-- Smart focus -->
+-    <string name="amap_focus_title">AnyAuto · Smart focus</string>
++    <string name="amap_focus_title">AnyAuto Debug · Smart focus</string>
+     <string name="amap_focus_description">In Auto or Smart focus mode, AnyAuto reads control positions only for the current app on its virtual display. It skips password fields. Move the cyan outline with the knob and press to confirm. Positions are kept only for this session and are never saved or uploaded. For Amap, AnyAuto also checks control IDs, whether labels are present and whether the phone keyboard is visible. It never saves or sends label text.\n\nIf this service is enabled but disconnected, AnyAuto uses Shizuku to try turning it off and back on. Turn it off manually in system settings to stop recovery.</string>
+     <string name="amap_display_mode">Amap display mode</string>
+     <string name="amap_menu">Amap display mode · %1$s</string>
+diff --git a/res/values-b+zh+Hans/strings.xml b/res/values-b+zh+Hans/strings.xml
+index 248513b..0488d09 100644
+--- a/res/values-b+zh+Hans/strings.xml
++++ b/res/values-b+zh+Hans/strings.xml
+@@ -82,7 +82,7 @@
+     <string name="open_unknownauto">打开 UnknownAuto</string>
+
+     <!-- Smart focus -->
+-    <string name="amap_focus_title">AnyAuto · 智能焦点</string>
++    <string name="amap_focus_title">AnyAuto Debug · 智能焦点</string>
+     <string name="amap_focus_description">在自动或智能焦点模式下，AnyAuto 只在虚拟屏上读取当前投屏应用的控件位置，跳过密码框。用旋钮移动青色框，按下确认。位置信息只在本次会话中使用，不写入文件或上传。使用高德地图时，还会识别控件 ID、检查标签是否为空和手机键盘是否显示。不会保存或上传标签文字。\n\n如果已开启本服务但连接中断，AnyAuto 会通过 Shizuku 尝试关闭再开启本服务。可在系统设置中手动关闭服务以停止恢复。</string>
+     <string name="amap_display_mode">高德地图显示模式</string>
+     <string name="amap_menu">高德地图显示模式 · %1$s</string>
+diff --git a/src/com/mag/anyauto/AmapFocusService.java b/src/com/mag/anyauto/AmapFocusService.java
+index 80955f9..3d144c0 100644
+--- a/src/com/mag/anyauto/AmapFocusService.java
++++ b/src/com/mag/anyauto/AmapFocusService.java
+@@ -86,7 +86,7 @@ public final class AmapFocusService extends AccessibilityService {
+             if (phone != null) for (AccessibilityWindowInfo window : phone) {
+                 if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) ime = true;
+             }
+-            return new Frame(w.getId(), boxes, ime, scan.editor, splitX);
++            return new Frame(w.getId(), boxes, ime, scan.editor, splitX, scan.ucar != null && scan.ucar.rootPage());
+         }
+         return new Frame(Status.MISSING);
+     }
+diff --git a/src/com/mag/anyauto/DisplayService.java b/src/com/mag/anyauto/DisplayService.java
+index 9d601bb..b11b34a 100644
+--- a/src/com/mag/anyauto/DisplayService.java
++++ b/src/com/mag/anyauto/DisplayService.java
+@@ -102,7 +102,6 @@ public final class DisplayService extends IDisplayService.Stub {
+     private IPhoneLock smartLock;
+     // the car shows AnyAuto (keepRunning)
+     private volatile boolean carOn;
+-    private volatile int displayOwnerUid = -1;
+     // the display has a display group of its own, so it keeps running while the phone sleeps
+     // (Android 14 emulator: group 1); on Android 17 builds it shares the phone's group 0
+     private boolean ownGroup;
+@@ -123,6 +122,24 @@ public final class DisplayService extends IDisplayService.Stub {
+     private Method inject, setDisplayId;
+
+     // Shizuku tries (Context) first, then the no-arg constructor.
++    @Override
++    public long[] rotarySnapshot(int expectedDisplay, long since) {
++        if (!carOn || expectedDisplay < 0 || displayId != expectedDisplay) return null;
++        int uid = Binder.getCallingUid();
++        long identity = Binder.clearCallingIdentity();
++        try {
++            ComponentName own = new ComponentName("com.zole.anyauto.debug", AmapFocusService.class.getName());
++            if (context.getPackageManager().getServiceInfo(own, 0).applicationInfo.uid != uid) return null;
++            long[] out = RotaryProbe.snapshot(Math.max(since, SystemClock.elapsedRealtime() - 3500));
++            if (out == null || out.length > 0 && out[out.length-1] > SystemClock.elapsedRealtime()-170)
++                Log.i("AA.Turn", "Shizuku uid=" + Process.myUid() + " rows=" + (out == null ? -1 : out.length/3));
++            return out;
++        } catch (Exception e) {
++            Log.w("AA.Turn", "snapshot unavailable: " + e.getClass().getSimpleName());
++            return null;
++        } finally { Binder.restoreCallingIdentity(identity); }
++    }
++
+     public DisplayService() {
+         this(null);
+     }
+@@ -193,7 +210,6 @@ public final class DisplayService extends IDisplayService.Stub {
+             Surface old = surface;
+             if (display == null) {
+                 display = create(w, h, d, s);
+-                displayOwnerUid = Binder.getCallingUid();
+                 made(w, h, d);
+             } else {
+                 display.setSurface(s);
+@@ -219,23 +235,6 @@ public final class DisplayService extends IDisplayService.Stub {
+         }
+     }
+
+-    @Override
+-    public long[] rotarySnapshot(int expectedDisplay, long since) {
+-        // Bind reads to the installation that created this display, regardless of its package name.
+-        int uid = Binder.getCallingUid();
+-        if (!carOn || uid != displayOwnerUid || expectedDisplay < 0 || expectedDisplay != displayId)
+-            return null;
+-        long token = Binder.clearCallingIdentity();
+-        try {
+-            long[] rows = RotaryProbe.snapshot(Math.max(since, SystemClock.elapsedRealtime() - 3500));
+-            return carOn && uid == displayOwnerUid && expectedDisplay == displayId ? rows : null;
+-        } catch (Exception unavailable) {
+-            return null;
+-        } finally {
+-            Binder.restoreCallingIdentity(token);
+-        }
+-    }
+-
+     /** A new display: it stays landscape, gets its keyboard, and it (or the phone) is kept awake. */
+     private void made(int w, int h, int d) {
+         displayId = display.getDisplay().getDisplayId();
+@@ -861,6 +860,36 @@ public final class DisplayService extends IDisplayService.Stub {
+         return display == null ? -1 : ownGroup ? 0 : 1;
+     }
+
++    // Temporary DHU test only. Never accept a target screen or coordinates from the client.
++    @Override
++    public boolean backFromPan(int expectedDisplay) {
++        if (expectedDisplay <= 0 || !carOn || displayId != expectedDisplay) return false;
++        int uid = Binder.getCallingUid();
++        long token = Binder.clearCallingIdentity();
++        try {
++            String aa = "com.google.android.projection.gearhead";
++            if (context.getPackageManager().getApplicationInfo("com.zole.anyauto.debug", 0).uid != uid) return false;
++            int owner = context.getPackageManager().getApplicationInfo(aa, 0).uid;
++            PanWindow.Location button = PanWindow.locate(owner);
++            if (button == null || button.display() <= 0 || button.display() == expectedDisplay
++                    || !carOn || displayId != expectedDisplay) return false;
++            int id = button.display();
++            long now = SystemClock.uptimeMillis();
++            for (int a : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
++                MotionEvent e = MotionEvent.obtain(now, SystemClock.uptimeMillis(), a, button.x(), button.y(), 0);
++                e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
++                inject(e, id);
++                e.recycle();
++                if (a == MotionEvent.ACTION_DOWN) SystemClock.sleep(40);
++            }
++            Log.i("AA.Back", "DHU pan toggle display=" + id);
++            return true;
++        } catch (Exception ex) {
++            Log.i("AA.Back", "unavailable " + ex.getClass().getSimpleName());
++            return false;
++        } finally { Binder.restoreCallingIdentity(token); }
++    }
++
+     @Override
+     public void touch(MotionEvent event) {
+         int id = displayId;
+@@ -912,7 +941,6 @@ public final class DisplayService extends IDisplayService.Stub {
+             display = null;
+         }
+         displayId = -1;
+-        displayOwnerUid = -1;
+         if (surface != null && (reader == null || surface != reader.getSurface())) surface.release();
+         surface = null;
+         if (reader != null) {
+diff --git a/src/com/mag/anyauto/IDisplayService.aidl b/src/com/mag/anyauto/IDisplayService.aidl
+index 7c3ad77..ad974a1 100644
+--- a/src/com/mag/anyauto/IDisplayService.aidl
++++ b/src/com/mag/anyauto/IDisplayService.aidl
+@@ -93,7 +93,6 @@ interface IDisplayService {
+
+     // Refocus only the phone's current visible task for an Amap phone-keyboard request.
+     boolean focusPhone(int expectedDisplay) = 20;
+-
+-    // Active car display only. Triples of event time, movement or focus loss, and log time.
+     long[] rotarySnapshot(int expectedDisplay, long since) = 21;
++    boolean backFromPan(int expectedDisplay) = 22;
+ }
+diff --git a/src/com/mag/anyauto/KnobReader.java b/src/com/mag/anyauto/KnobReader.java
+index ae194d9..29db189 100644
+--- a/src/com/mag/anyauto/KnobReader.java
++++ b/src/com/mag/anyauto/KnobReader.java
+@@ -1,10 +1,10 @@
+ package com.mag.anyauto;
+
+ import android.os.SystemClock;
++import android.util.Log;
+ import java.util.ArrayList;
+ import java.util.List;
+
+-/** Keep blocking Shizuku reads off the mirror worker. Only movements can come from this reader. */
+ final class KnobReader extends Thread {
+     interface Handler { void turn(KnobReader reader, List<RotaryRows.Sample> turns); }
+     final int display;
+@@ -21,11 +21,16 @@ final class KnobReader extends Thread {
+     void cancel() { stopped = true; interrupt(); }
+     @Override public void run() {
+         RotaryRows filter = new RotaryRows(start);
+-        int failed = 0;
++        int count = 0, failed = 0;
++        long total = 0;
++        Log.i("AA.Turn", "start display=" + display);
+         try {
+             while (!stopped) {
++                long before = SystemClock.elapsedRealtime();
+                 long[] data = service.rotarySnapshot(display, start);
+                 long now = SystemClock.elapsedRealtime();
++                total += now-before;
++                count++;
+                 if (stopped) break;
+                 if (data == null) {
+                     if (++failed >= 3) break;
+@@ -34,16 +39,18 @@ final class KnobReader extends Thread {
+                 }
+                 failed = 0;
+                 var rows = new ArrayList<RotaryRows.Sample>();
+-                for (int i = 0; i + 2 < data.length; i += 3)
+-                    rows.add(new RotaryRows.Sample(data[i], (int) data[i + 1], data[i + 2]));
++                for (int i=0; i+2<data.length; i+=3)
++                    rows.add(new RotaryRows.Sample(data[i], (int)data[i+1], data[i+2]));
+                 var turns = filter.accept(rows, now);
+                 if (!turns.isEmpty() && !stopped) handler.turn(this, turns);
+                 sleep(65);
+             }
+         } catch (InterruptedException done) {
+             interrupt();
+-        } catch (android.os.RemoteException | SecurityException unavailable) {
+-            // Normal pan nudges still arrive through SurfaceCallback.
++        } catch (Exception error) {
++            Log.w("AA.Turn", "stopped: " + error.getClass().getSimpleName());
++        } finally {
++            Log.i("AA.Turn", "stop polls=" + count + " avg=" + total/Math.max(1,count) + " failed=" + failed);
+         }
+     }
+ }
+diff --git a/src/com/mag/anyauto/Mirror.java b/src/com/mag/anyauto/Mirror.java
+index 02960ac..806a575 100644
+--- a/src/com/mag/anyauto/Mirror.java
++++ b/src/com/mag/anyauto/Mirror.java
+@@ -330,7 +330,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+             older(screenId);
+             screenId = null;
+             // the template is gone, and pan mode with it: no tap at the pointer
+-            resetHandoff();
++            mightStillPan = false;
+             panning = false;
+             io.removeCallbacks(pointerClick);
+             io.removeCallbacks(panIdleNow);
+@@ -349,7 +349,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     public void hold(boolean on) {
+         io.post(() -> {
+             hold = on;
+-            if (on) { stopRepeat(); stopKnob(); }
++            if (on) { stopRepeat("hold"); stopKnob(); }
+             sync();
+         });
+     }
+@@ -357,7 +357,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     /** Shows this app on the display (starting it there, or moving its task there). */
+     public void open(ComponentName c) {
+         io.post(() -> {
+-            resetHandoff();
+             clearSelection();
+             focus = new SmartFocus(AmapFocusService.AMAP.equals(c.getPackageName()));
+             app = c;
+@@ -383,7 +382,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+
+     public void click(float x, float y) {
+         io.post(() -> {
+-            if (suspendPan) return;
++            if (backingOut || SystemClock.elapsedRealtime() < backGuard || exitGuard) { Log.i("AA.Exit", "ignore surface click"); return; }
+             // a touch screen as well (some cars have both): its taps aren't the end of pan mode
+             if (panning) { panTouched = true; stopKnob(); }
+             tap(x, y);
+@@ -392,6 +391,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+
+     /** A tap at a point of the screen surface: the navigation bar's, or the app's (worker thread). */
+     private void tap(float x, float y) {
++        Log.i("AA.Exit", "tap guard=" + exitGuard);
++        if (exitGuard) return;
+         clearSelection();
+         if (navBar.contains((int) x, (int) y)) navTap(Compositor.navButton(navBar, navSkip, dpi, y));
+         else if (content.contains((int) x, (int) y)) {
+@@ -466,28 +467,29 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         }, phoneInput, pass == 0 ? 250 : 350);
+     }
+
+-    // The host may keep the pan overlay even when the PAN action is removed.
++    // Debug only. The host may keep the pan overlay even when the PAN action is removed.
+     private boolean mightStillPan;
+     private volatile boolean suspendPan;
++    private boolean exitGuard;
+     public boolean suspendPan() { return suspendPan; }
+
+-    private void resetHandoff() {
+-        mightStillPan = false;
+-        io.removeCallbacks(restorePan);
+-        if (suspendPan) restoreAction();
+-    }
+-
+     private final Runnable restorePan = this::restoreAction;
+     private void restoreAction() {
+         suspendPan = false;
++        Log.i("AA.Exit", "restore PAN, guard until fresh enter");
+         main.post(listener::onMirrorChanged);
+     }
+
+-    private void releaseToHost() {
+-        mightStillPan = suspendPan = true;
++    private void releaseToHost(FocusTarget t) {
++        Log.i("AA.Exit", "edge x=" + t.x() + " y=" + t.y() + " cancel click");
++        mightStillPan = exitGuard = suspendPan = true;
+         panning = false;
++        stopKnob();
++        io.removeCallbacks(pointerClick);
+         io.removeCallbacks(panIdleNow);
+         io.removeCallbacks(hidePointer);
++        endConfirmation();
++        io.removeCallbacks(refreshFocus);
+         showPointer(false);
+         main.post(listener::onMirrorChanged);
+         io.removeCallbacks(restorePan);
+@@ -501,13 +503,16 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+      */
+     public void panMode(boolean on) {
+         io.post(() -> {
+-            // A late pan-off callback after handoff is not a confirmation.
+-            mightStillPan = false;
+-            if (suspendPan || on == panning) return;
+-            if (on) {
+-                stopRepeat();
+-                cancelPhoneInput();
++            if (backingOut) { panClosed = !on; Log.i("AA.Back","observed pan=" + on); return; }
++            if (exitGuard) {
++                Log.i("AA.Exit", "host pan=" + on + " suspended=" + suspendPan);
++                mightStillPan = false;
++                if (!on || suspendPan) return;
++                exitGuard = false;
+             }
++            if (on == panning) return;
++            if (on) stopRepeat("new pan");
++            if (on) cancelPhoneInput();
+             panning = on;
+             if (!on) stopKnob();
+             io.removeCallbacks(hidePointer);
+@@ -665,7 +670,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+                 return;
+             }
+             if (car && owner == this && carShowing == this && !panning && !panIdle && !panTouched
+-                    && !stepping && app != null && AmapFocusService.AMAP.equals(app.getPackageName())
++                    && !stepping && !exitGuard && app != null && AmapFocusService.AMAP.equals(app.getPackageName())
+                     && fresh.splitX != StepOrder.SPATIAL && !fresh.phoneIme && !focus.selected().editor
+                     && fresh.inputAt(virtualW, virtualH, focus.selected().x(), focus.selected().y()) == null) {
+                 repeatClick(fresh);
+@@ -690,7 +695,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     /** Shows or hides the pointer, placing it first: in the middle the first time, else where it was. */
+     private void showPointer(boolean on) {
+         if (repeat != null) {
+-            if (!on) stopRepeat();
++            if (!on) stopRepeat("hidden");
+             return;
+         }
+         if (idleTarget != null) {
+@@ -735,7 +740,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     }
+
+     private void clearSelection() {
+-        stopRepeat();
++        stopRepeat("selection");
+         stopKnob();
+         cancelPhoneInput();
+         if (idleTarget != null) showPointer(false);
+@@ -761,8 +766,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         return frame;
+     }
+
+-    // The host exits pan on the first press. Its temporary check action can only
+-    // confirm a live selection in this same session, never a later template's.
+     private volatile RepeatWindow repeat;
+     private final Runnable verifyRepeat = this::verifyRepeat;
+
+@@ -775,7 +778,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+                 if (repeat != expected) return;
+                 SmartFocus.Frame frame = readFocus();
+                 if (!repeatValid(frame) || SystemClock.elapsedRealtime() - pressed > 350) {
+-                    stopRepeat();
++                    stopRepeat("expired press");
+                     return;
+                 }
+                 repeatClick(frame);
+@@ -784,31 +787,30 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     }
+
+     private boolean repeatValid(SmartFocus.Frame frame) {
+-        return repeat != null && !panning && !stepping && acceptTurn()
++        return repeat != null && !panning && !exitGuard && !stepping && acceptTurn()
+                 && focusMode() == pointerMode && repeat.valid(frame, SystemClock.elapsedRealtime());
+     }
+
+     private void verifyRepeat() {
+         if (repeat == null) return;
+-        if (repeat.remaining(SystemClock.elapsedRealtime()) == 0 || !repeatValid(readFocus())) {
+-            stopRepeat();
+-            return;
+-        }
++        long left = repeat.remaining(SystemClock.elapsedRealtime());
++        if (left == 0) { stopRepeat("timeout"); return; }
++        if (!repeatValid(readFocus())) { stopRepeat("page changed"); return; }
+         io.postDelayed(verifyRepeat, Math.min(250, repeat.remaining(SystemClock.elapsedRealtime())));
+     }
+
+-    private void stopRepeat() {
++    private void stopRepeat(String reason) {
+         if (repeat == null) return;
+         repeat = null;
++        Log.i("AA.Repeat", "end " + reason);
+         io.removeCallbacks(verifyRepeat);
++        stopKnob();
+         showPointer(false);
+         main.post(listener::onMirrorChanged);
+     }
+
+     private void renewRepeat(SmartFocus.Frame live) {
+-        long now = SystemClock.elapsedRealtime();
+-        if (repeat == null) repeat = new RepeatWindow(focus, live, now);
+-        else repeat.renew(focus, live, now);
++        repeat.renew(focus, live, SystemClock.elapsedRealtime());
+         io.removeCallbacks(refreshFocus);
+         io.removeCallbacks(hidePointer);
+         io.removeCallbacks(verifyRepeat);
+@@ -818,26 +820,30 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+
+     private void repeatClick(SmartFocus.Frame live) {
+         FocusTarget target = focus.selected();
+-        if (target == null || !focus.canTap(live)) { stopRepeat(); return; }
++        if (target == null || !focus.canTap(live)) { stopRepeat("invalid"); return; }
+         if (target.editor || live.inputAt(virtualW, virtualH, target.x(), target.y()) != null) {
+             float x = px, y = py;
+-            stopRepeat();
++            stopRepeat("editor");
+             tap(x, y);
+             return;
+         }
+         boolean start = repeat == null;
++        if (start) repeat = new RepeatWindow(focus, live, SystemClock.elapsedRealtime());
+         renewRepeat(live);
++        Log.i("AA.Repeat", (start ? "first " : "again ") + target.x() + "," + target.y());
+         compositor.cursorPressed();
+         touch.click(target.x(), target.y());
+         if (start) main.post(listener::onMirrorChanged);
+     }
+
+     private void repeatMove(int dir, SmartFocus.Frame live) {
+-        if (!repeatValid(live)) { stopRepeat(); return; }
++        if (!repeatValid(live)) { stopRepeat("stale move"); return; }
+         // When the native confirm action owns focus, DOWN belongs to the host's bottom bar.
+-        if (dir == DOWN) { stopRepeat(); return; }
++        if (dir == DOWN) { stopRepeat("down to host"); return; }
+         updateFocus(dir, live);
++        FocusTarget after = focus.selected();
+         renewRepeat(live);
++        Log.i("AA.Repeat", "move dir=" + dir + " to=" + after.x() + "," + after.y());
+     }
+
+     private KnobReader knob;
+@@ -866,23 +872,26 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         knob = new KnobReader(displayId, pushedTo, (reader, turns) -> io.post(() -> {
+             if (knob != reader || !acceptTurn() || displayId != reader.display || reader.service != pushedTo) return;
+             if (turns.stream().anyMatch(t -> t.delta() == RotaryRows.FOCUS_LOST)) {
+-                stopRepeat();
++                stopRepeat("host focus lost");
+                 return;
+             }
+             SmartFocus.Frame live = readFocus();
+             if (live.status != SmartFocus.Status.READY || live.splitX == StepOrder.SPATIAL || !focus.canTap(live)) return;
+             for (RotaryRows.Sample turn : turns) {
+-                if (!acceptTurn() || SystemClock.elapsedRealtime() - turn.logged() > RotaryRows.MAX_AGE_MS) break;
+-                boolean nudge = turn.delta() >= RotaryRows.NUDGE;
+-                int dir = nudge ? turn.delta() - RotaryRows.NUDGE : turn.delta() > 0 ? RIGHT : LEFT;
++                if (!acceptTurn() || SystemClock.elapsedRealtime()-turn.logged() > 500) break;
+                 if (repeat != null) {
++                    int dir = turn.delta() >= 10 ? turn.delta() - 10 : turn.delta() > 0 ? RIGHT : LEFT;
+                     repeatMove(dir, live);
+                     continue;
+                 }
+-                if (nudge) continue; // host delivers nudges via SurfaceCallback in pan
++                if (turn.delta() >= 10) continue; // host delivers nudges via SurfaceCallback in pan
+                 cancelPhoneInput();
+                 panActive();
+-                updateFocus(dir, live);
++                FocusTarget before = focus.selected();
++                updateFocus(turn.delta() > 0 ? RIGHT : LEFT, live);
++                FocusTarget after = focus.selected();
++                Log.i("AA.Turn", "turn=" + turn.delta() + " from=" + before.x() + "," + before.y()
++                        + " to=" + after.x() + "," + after.y() + " dt=" + (SystemClock.elapsedRealtime()-turn.logged()));
+             }
+         }));
+         knob.start();
+@@ -1003,8 +1012,10 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+                             && !live.phoneIme && focus.canTap(live);
+                     updateFocus(dir, live);
+                     FocusTarget after = focus.selected();
++                    if (after != null) Log.i("AA.Exit", "down to=" + after.x() + "," + after.y());
+                     if (ready && focus.canTap(live) && PanExit.leave(live.boxes, selected, after)) {
+-                        releaseToHost();
++                        Log.i("AA.Exit", "second down");
++                        releaseToHost(after);
+                     }
+                     return;
+                 }
+@@ -1182,24 +1193,24 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     public void scroll(float dx, float dy) {
+         io.post(() -> {
+             cancelPhoneInput();
+-            if (suspendPan) return;
+-            if (mightStillPan) {
++            if (exitGuard) {
+                 // A fresh directional event after restoration means the host still routes PAN
+                 // input here. Never turn a trailing gesture or an exit callback into a tap.
+-                if ((dx == 0) == (dy == 0)
++                if (suspendPan || !mightStillPan || (dx == 0) == (dy == 0)
+                         || Math.max(Math.abs(dx), Math.abs(dy)) < NUDGE_MIN_DP * dpi / 160f
+                         || !car || owner != this || carShowing != this || screen == null || hold
+                         || app == null || !app.equals(launched) || !AmapFocusService.AMAP.equals(app.getPackageName())
+                         || !focusMode().useFocus(AmapFocusService.current() != null)) return;
+                 SmartFocus.Frame f = readFocus();
+                 if (f.status != SmartFocus.Status.READY || f.phoneIme || f.splitX == StepOrder.SPATIAL) return;
+-                mightStillPan = panTouched = false;
++                Log.i("AA.Exit", "resume on fresh nudge");
++                exitGuard = mightStillPan = panTouched = false;
+                 panning = true;
+                 panActive();
+                 showPointer(true);
+                 if (!smartPointer || !acceptTurn()) {
+                     panning = false;
+-                    mightStillPan = true;
++                    exitGuard = mightStillPan = true;
+                     showPointer(false);
+                     return;
+                 }
+@@ -1212,7 +1223,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     public void fling(float vx, float vy) {
+         io.post(() -> {
+             cancelPhoneInput();
+-            if (!suspendPan && !mightStillPan && !panning) touch.fling(vx * contentScale, vy * contentScale);
++            if (!exitGuard && !panning) touch.fling(vx * contentScale, vy * contentScale);
+         });
+     }
+
+@@ -1312,9 +1323,76 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         m.main.post(m.listener::onMirrorChanged); // Android Auto's buttons (Pointer)
+     }
+
++    private long backGuard;
++    private volatile boolean backingOut;
++    private boolean panClosed;
++
++    private final Runnable finishExit = () -> {
++        backingOut = false;
++        if (!panClosed && screen != null && owner == this && !hold) {
++            // Keep the next native pan-off from being interpreted as a click.
++            mightStillPan = exitGuard = true;
++        }
++        Log.i("AA.Back", "restore closed=" + panClosed);
++        notifyBack();
++    };
++
++    private void notifyBack() { main.post(listener::onMirrorChanged); }
++
++    private void exitRootPan() {
++        backGuard = SystemClock.elapsedRealtime() + 900;
++        io.removeCallbacks(pointerClick);
++        io.removeCallbacks(panIdleNow);
++        io.removeCallbacks(hidePointer);
++        io.removeCallbacks(refreshFocus);
++        io.removeCallbacks(restorePan);
++        stopKnob();
++        panTouched = true;
++        mightStillPan = exitGuard = suspendPan = panning = panIdle = false;
++        endConfirmation();
++        boolean wasRepeat = repeat != null;
++        showPointer(false);
++        touch.cancel();
++        if (!wasRepeat) {
++            backingOut = true;
++            panClosed = false;
++            io.removeCallbacks(finishExit);
++            tryPanExit(false);
++        }
++    }
++
++    private void tryPanExit(boolean retry) {
++        if (!backingOut) return;
++        boolean[] sent = {false};
++        if (backingOut && !panClosed && carShowing == this && owner == this && !hold && screen != null &&
++                (!retry || readFocus().rootPage)) call(s -> sent[0] = s.backFromPan(displayId));
++        Log.i("AA.Back", "sent=" + sent[0] + " retry=" + retry);
++        backGuard = SystemClock.elapsedRealtime() + 650;
++        if (!sent[0] && !retry && !panClosed) {
++            notifyBack();
++            io.postDelayed(() -> tryPanExit(true), 260);
++        } else {
++            io.postDelayed(finishExit, 460);
++        }
++    }
++
+     /** The app's Back (the car's Back button, the preview's rail). */
+     public void back() {
+         io.post(() -> {
++            if (backingOut || SystemClock.elapsedRealtime() < backGuard) return;
++            if (car && app != null && AmapFocusService.AMAP.equals(app.getPackageName())
++                    && (panning || repeat != null || io.hasCallbacks(pointerClick) || mightStillPan)) {
++                SmartFocus.Frame live = readFocus();
++                Log.i("AA.Back", "pan=" + panning + " status=" + live.status + " root=" + live.rootPage
++                        + " ime=" + live.phoneIme + " repeat=" + (repeat != null));
++                if (live.status == SmartFocus.Status.READY && live.rootPage
++                        && live.focusedEditor == null) {
++                    exitRootPan();
++                    Log.i("AA.Back", "cancel only");
++                    return;
++                }
++            }
++            Log.i("AA.Back","forward once");
+             clearSelection();
+             // like a finger on the app: wakes the phone again if the user had put it to sleep
+             if (car && pushedKeep) call(s -> s.keepRunning(true));
+@@ -1328,6 +1406,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         if (carShowing == this) setCarShowing(null);
+         if (newest == this) newest = null;
+         io.post(() -> {
++            backingOut = false;
++            io.removeCallbacks(finishExit);
+             io.removeCallbacks(restorePan);
+             io.removeCallbacks(verifyRepeat);
+             repeat = null;
+diff --git b/src/com/mag/anyauto/PanIcon.java b/src/com/mag/anyauto/PanIcon.java
+new file mode 100644
+index 0000000..1eef2ca
+--- /dev/null
++++ b/src/com/mag/anyauto/PanIcon.java
+@@ -0,0 +1,80 @@
++package com.mag.anyauto;
++
++/** Find a single focused four-way glyph in template-display coordinates, independent of its position. */
++final class PanIcon {
++    record Hit(int x, int y, int size) {}
++    private static int luma(int c) {
++        return (64 * ((c >> 16) & 255) + 128 * ((c >> 8) & 255) + 64 * (c & 255)) >> 8;
++    }
++
++    static Hit find(int[] pixels, int width, int height) {
++        if (width < 54 || height < 54 || width > 4096 || height > 4096
++                || width * height != pixels.length) return null;
++        byte[] light = new byte[pixels.length];
++        for (int i = 0; i < light.length; i++) {
++            int v = luma(pixels[i]);
++            light[i] = (byte) (v >= 165 ? 1 : v <= 100 ? -1 : 0);
++        }
++        // Each icon is a separate connected component inside the much larger focus ring.
++        boolean[] used = new boolean[light.length];
++        int[] queue = new int[light.length];
++        Hit hit = null;
++        for (int i = 0; i < light.length; i++) {
++            byte tone = light[i];
++            if (tone == 0 || used[i]) continue;
++            int head = 0, tail = 0, l = width, t = height, r = 0, b = 0;
++            queue[tail++] = i;
++            used[i] = true;
++            while (head < tail) {
++                int p = queue[head++], x = p % width, y = p / width;
++                l = Math.min(l,x); t = Math.min(t,y); r = Math.max(r,x); b = Math.max(b,y);
++                if (x > 0 && !used[p-1] && light[p-1] == tone) { used[p-1]=true; queue[tail++]=p-1; }
++                if (x+1 < width && !used[p+1] && light[p+1] == tone) { used[p+1]=true; queue[tail++]=p+1; }
++                if (y > 0 && !used[p-width] && light[p-width] == tone) { used[p-width]=true; queue[tail++]=p-width; }
++                if (y+1 < height && !used[p+width] && light[p+width] == tone) { used[p+width]=true; queue[tail++]=p+width; }
++            }
++            int side = r-l+1;
++            if (side < 16 || side > 112 || Math.abs(side-(b-t+1)) > 2
++                    || tail < side*side*0.19 || tail > side*side*0.48) continue;
++            double cx = (l+r+1)*0.5, cy = (t+b+1)*0.5;
++            if (cx < side*1.17 || cy < side*1.17 || cx+side*1.17 > width || cy+side*1.17 > height) continue;
++            if (!matches(light, width, cx, cy, side, tone)) continue;
++            if (hit != null) return null;
++            hit = new Hit((int)Math.round(cx), (int)Math.round(cy), side);
++        }
++        return hit;
++    }
++
++    static boolean matches(byte[] a, int w, double x, double y, int s, int tone) {
++        // All four arms must have a solid stem, two diagonal barbs and clear gaps.
++        for (int d = 0; d < 4; d++) {
++            int dx = d == 0 ? 1 : d == 1 ? -1 : 0, dy = d == 2 ? 1 : d == 3 ? -1 : 0;
++            int stem = 0;
++            for (int i = 0; i < 12; i++)
++                if (a[(int)(y+dy*i*s/26.)*w+(int)(x+dx*i*s/26.)] == tone) stem++;
++            if (stem < 10) return false;
++            for (int sign : new int[]{-1,1}) {
++                int barb = 0;
++                for (int i = 2; i <= 5; i++) {
++                    double u = (11-i)*s/26., v = sign*i*s/26.;
++                    // Sample both sides of the sub-pixel boundary for antialiased barbs.
++                    if (a[(int)(y+dy*u+dx*v)*w+(int)(x+dx*u+dy*v)] == tone ||
++                            a[(int)(y+dy*(u+.8)+dx*v)*w+(int)(x+dx*(u+.8)+dy*v)] == tone) barb++;
++                }
++                if (barb < 2) return false;
++                double gap = sign*s*0.14;
++                if (a[(int)(y+dy*s*0.14+dx*gap)*w+(int)(x+dx*s*0.14+dy*gap)] == tone) return false;
++            }
++        }
++        // Require the contrasting disk and a complete, concentric outer focus ring.
++        int disk = 0, ring = 0;
++        for (int i = 0; i < 48; i++) {
++            double dx = Math.cos(i*Math.PI/24), dy = Math.sin(i*Math.PI/24);
++            if (a[(int)(y+dy*s*.75)*w+(int)(x+dx*s*.75)] == -tone) disk++;
++            for (double r = s*.93; r <= s*1.16; r += 0.8) {
++                if (a[(int)(y+dy*r)*w+(int)(x+dx*r)] == tone) { ring++; break; }
++            }
++        }
++        return disk >= 44 && ring >= 44;
++    }
++}
+diff --git b/src/com/mag/anyauto/PanWindow.java b/src/com/mag/anyauto/PanWindow.java
+new file mode 100644
+index 0000000..bb1d4c1
+--- /dev/null
++++ b/src/com/mag/anyauto/PanWindow.java
+@@ -0,0 +1,126 @@
++package com.mag.anyauto;
++
++import java.io.DataInputStream;
++import java.nio.ByteBuffer;
++import java.nio.ByteOrder;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.SystemClock;
++import android.util.Log;
++import java.io.BufferedReader;
++import java.io.InputStreamReader;
++import java.io.IOException;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
++/** Debug service only. Inputs come from Android Auto's foreground navigation template. */
++final class PanWindow {
++    private static final String AA = "com.google.android.projection.gearhead";
++    private static final Pattern FOCUS = Pattern.compile("TemplateNavigationService\\} ([A-Za-z0-9_.$]+)\\.onWindowFocusChanged, focus=(true|false)");
++    private static final Pattern SIZE = Pattern.compile("displayId (\\d+),.*?real (\\d+) x (\\d+),");
++    private static final Pattern SURFACE = Pattern.compile("^Display ([0-9]+) \\(Virtual display\\): displayName=\"([^\"]+)\"$");
++
++    record Window(int id, int w, int h, String layer) {}
++    record Location(int display, int x, int y) {}
++
++    private interface Line { void read(String s) throws IOException; }
++
++    private static void dump(Line line, String... args) throws Exception {
++        Process process = new ProcessBuilder(args).start();
++        Handler main = new Handler(Looper.getMainLooper());
++        Runnable cancel = () -> process.destroyForcibly();
++        main.postDelayed(cancel, 850);
++        try (var in = new BufferedReader(new InputStreamReader(process.getInputStream()), 32768)) {
++            String s;
++            while ((s = in.readLine()) != null) line.read(s);
++            if (process.waitFor() != 0) throw new IOException("dump");
++        } finally {
++            main.removeCallbacks(cancel);
++            process.destroy();
++        }
++    }
++
++    private static String focused() throws Exception {
++        String[] tag = { null };
++        boolean[] active = { false };
++        dump(s -> {
++            if (s.contains("activeProjectionApps:")) {
++                active[0] |= s.contains("ComponentInfo{com.zole.anyauto.debug/com.mag.anyauto.car.AnyAutoService}");
++            }
++            if (s.contains("CAR.PROJECTION.CAHI") && s.contains(".onWindowFocusChanged, focus=")) {
++                Matcher m = FOCUS.matcher(s);
++                if (m.find()) tag[0] = "true".equals(m.group(2)) ? m.group(1) : null;
++            }
++        }, "/system/bin/dumpsys", "-t", "1", "activity", "service", AA + "/.service.GearheadService");
++        return !active[0] || tag[0] == null ? null : AA + "/" + tag[0];
++    }
++
++    private static Window resolve(String name, int uid) throws Exception {
++        int[] dims = {-1,0,0};
++        dump(s -> {
++            if (!s.contains("mBaseDisplayInfo=DisplayInfo{\"" + name + "\",")) return;
++            Matcher size = SIZE.matcher(s);
++            if (dims[0] != -1 || !size.find() || s.contains("FLAG_SECURE") || !s.contains("FLAG_PRIVATE")
++                    || !s.contains("state ON,") || !s.contains("uniqueId \"virtual:" + AA + "," + uid + "," + name + ","))
++                throw new IOException("display");
++            for (int i = 0; i < 3; i++) dims[i] = Integer.parseInt(size.group(i+1));
++        }, "/system/bin/dumpsys", "-t", "1", "display");
++        if (dims[0] <= 0 || dims[1] <= 0 || dims[2] <= 0 || dims[1] > 4096 || dims[2] > 4096
++                || dims[1]*dims[2] > 4_300_000) return null;
++        String[] layer = {null};
++        dump(s -> {
++            Matcher sf = SURFACE.matcher(s);
++            if (!sf.matches() || !name.equals(sf.group(2))) return;
++            if (layer[0] != null || !sf.group(1).matches("[1-9][0-9]{0,19}")) throw new IOException("layer");
++            layer[0] = sf.group(1);
++        }, "/system/bin/dumpsys", "-t", "1", "SurfaceFlinger", "--display-id");
++        return layer[0] == null ? null : new Window(dims[0], dims[1], dims[2], layer[0]);
++    }
++
++    // Never call screencap without an explicit, validated virtual layer. No file is written.
++    private static PanIcon.Hit find(Window w) throws Exception {
++        Process p = new ProcessBuilder("/system/bin/screencap", "-d", w.layer()).start();
++        Handler main = new Handler(Looper.getMainLooper());
++        Runnable stop = () -> p.destroyForcibly();
++        main.postDelayed(stop, 750);
++        try (var in = new DataInputStream(p.getInputStream())) {
++            int width = Integer.reverseBytes(in.readInt()), height = Integer.reverseBytes(in.readInt());
++            int format = Integer.reverseBytes(in.readInt());
++            in.readInt(); // color space
++            if (width != w.w || height != w.h || (format != 1 && format != 2)) return null;
++            int[] pixels = new int[width*height];
++            byte[] chunk = new byte[32768];
++            var ints = ByteBuffer.wrap(chunk).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
++            for (int offset = 0; offset < pixels.length;) {
++                int n = Math.min(pixels.length-offset, chunk.length/4);
++                in.readFully(chunk,0,n*4);
++                ints.rewind();
++                ints.get(pixels,offset,n);
++                offset += n;
++            }
++            if (in.read() != -1 || p.waitFor() != 0) return null;
++            return PanIcon.find(pixels,width,height);
++        } finally {
++            main.removeCallbacks(stop);
++            p.destroy();
++        }
++    }
++
++    static Location locate(int uid) throws Exception {
++        long start = SystemClock.elapsedRealtime();
++        String name = focused();
++        if (name == null) { Log.i("AA.Back","no foreground template"); return null; }
++        Window w = resolve(name,uid);
++        if (w == null) { Log.i("AA.Back","no window"); return null; }
++        var icon = find(w);
++
++        if (icon == null) {
++            Log.i("AA.Back","no unique pan icon " + w.w + "x" + w.h);
++            return null;
++        }
++        if (!name.equals(focused()) || !w.equals(resolve(name,uid))) return null;
++        long ms = SystemClock.elapsedRealtime()-start;
++        Log.i("AA.Back","found " + w.w + "x" + w.h + " " + icon + " dt=" + ms);
++        return ms < 700 ? new Location(w.id,icon.x(),icon.y()) : null;
++    }
++}
+diff --git a/src/com/mag/anyauto/RepeatWindow.java b/src/com/mag/anyauto/RepeatWindow.java
+index 5656921..41fe7a8 100644
+--- a/src/com/mag/anyauto/RepeatWindow.java
++++ b/src/com/mag/anyauto/RepeatWindow.java
+@@ -1,6 +1,6 @@
+ package com.mag.anyauto;
+
+-/** A short confirmation session tied to one focus layout. Uses elapsedRealtime. */
++/** Debug only. Time is elapsedRealtime, not wall clock time. */
+ final class RepeatWindow {
+     static final long IDLE = 3000;
+     private long deadline;
+diff --git a/src/com/mag/anyauto/RotaryProbe.java b/src/com/mag/anyauto/RotaryProbe.java
+index 5c4d967..f0b7747 100644
+--- a/src/com/mag/anyauto/RotaryProbe.java
++++ b/src/com/mag/anyauto/RotaryProbe.java
+@@ -3,6 +3,7 @@ package com.mag.anyauto;
+ import android.os.Handler;
+ import android.os.Looper;
+ import android.os.SystemClock;
++import android.util.Log;
+ import java.io.BufferedReader;
+ import java.io.InputStreamReader;
+ import java.util.ArrayList;
+diff --git a/src/com/mag/anyauto/RotaryRows.java b/src/com/mag/anyauto/RotaryRows.java
+index 29ca018..27ccc1d 100644
+--- a/src/com/mag/anyauto/RotaryRows.java
++++ b/src/com/mag/anyauto/RotaryRows.java
+@@ -1,31 +1,27 @@
+ package com.mag.anyauto;
+
+ import java.util.ArrayList;
+-import java.util.Collections;
+ import java.util.List;
+ import java.util.regex.Matcher;
+ import java.util.regex.Pattern;
+
+-/** Android Auto 18.1 on X9U at 160 dpi, rows are oldest first. */
++/** Debug only. Calibrated on X9U, 160 dpi; rows are oldest first. */
+ final class RotaryRows {
+-    // Rotary steps are +/-1. Nudges use Mirror's UP, DOWN, LEFT, RIGHT order.
+-    static final int NUDGE = 10;
+-    static final int FOCUS_LOST = NUDGE + 4;
+-    static final int MAX_AGE_MS = 500;
+-    private static final Pattern ROW = Pattern.compile(
++    static final int FOCUS_LOST = 14;
++    static final Pattern ROW = Pattern.compile(
+             "CarApp\\.H : Received interaction event: RotaryScroll\\(event=RotaryScrollEvent\\(verticalScrollPixels=(-?64(?:\\.0+)?),[^\\n]*?uptimeMillis=(\\d+),deviceId=0\\), timeMillis=(\\d+)\\)");
+     record Sample(long stamp, int delta, long logged) {}
+-    private static final Pattern DIRECTION = Pattern.compile(
++    static final Pattern DIRECTION = Pattern.compile(
+             "action=ACTION_DOWN, keyCode=KEYCODE_SYSTEM_NAVIGATION_(UP|DOWN|LEFT|RIGHT),.*?repeatCount=0, eventTime=(\\d+),.*?deviceId=0,.*?timeMillis=(\\d+)\\)");
+     static Sample parse(String line) {
+         if (line.contains("CarApp.H : Received interaction event: Key(")) {
+             Matcher key = DIRECTION.matcher(line);
+             if (!key.find()) return null;
+             int delta = switch (key.group(1)) {
+-                case "UP" -> NUDGE;
+-                case "DOWN" -> NUDGE + 1;
+-                case "LEFT" -> NUDGE + 2;
+-                default -> NUDGE + 3;
++                case "UP" -> 10;
++                case "DOWN" -> 11;
++                case "LEFT" -> 12;
++                default -> 13;
+             };
+             return new Sample(Long.parseLong(key.group(2)), delta, Long.parseLong(key.group(3)));
+         }
+@@ -36,7 +32,7 @@ final class RotaryRows {
+                 Long.parseLong(m.group(3)));
+     }
+
+-    private List<Sample> last = Collections.emptyList();
++    private List<Sample> last = List.of();
+     private int partial;
+     private Sample first;
+     private long lastKey = -1;
+@@ -46,23 +42,23 @@ final class RotaryRows {
+     List<Sample> accept(List<Sample> rows, long now) {
+         // This is a snapshot of the host state, not a key with a monotonic timestamp.
+         if (rows.size() == 1 && rows.get(0).delta == FOCUS_LOST) {
+-            last = Collections.emptyList();
++            last = List.of();
+             partial = 0;
+             return rows;
+         }
+         var result = new ArrayList<Sample>();
+         int n = Math.min(rows.size(), last.size());
+-        while (n > 0 && !last.subList(last.size() - n, last.size()).equals(rows.subList(0, n))) n--;
++        while (n > 0 && !last.subList(last.size()-n, last.size()).equals(rows.subList(0,n))) n--;
+         boolean gap = !last.isEmpty() && n == 0;
+         last = rows;
+         if (gap) { partial = 0; return result; }
+         for (int i = n; i < rows.size(); i++) {
+             Sample r = rows.get(i);
+-            if (r.logged < start || now - r.logged > MAX_AGE_MS || r.logged > now) {
++            if (r.logged < start || now-r.logged > 500 || r.logged > now) {
+                 partial = 0;
+                 continue;
+             }
+-            if (r.delta >= NUDGE) {
++            if (r.delta >= 10) {
+                 if (r.stamp > lastKey) result.add(r);
+                 lastKey = Math.max(lastKey, r.stamp);
+                 continue;
+@@ -71,7 +67,6 @@ final class RotaryRows {
+                 partial = 0;
+                 first = r;
+             }
+-            // This host logs each detent three times, sometimes across two snapshots.
+             if (++partial == 3) {
+                 result.add(first);
+                 partial = 0;
+diff --git a/src/com/mag/anyauto/Shell.java b/src/com/mag/anyauto/Shell.java
+index 5268496..66890b5 100644
+--- a/src/com/mag/anyauto/Shell.java
++++ b/src/com/mag/anyauto/Shell.java
+@@ -32,7 +32,7 @@ public final class Shell {
+     private static final long MANAGER_CACHE_MS = 3000;
+     private static final int REQUEST = 4100;
+     // bump whenever DisplayService changes, so Shizuku starts the new code instead of a running copy
+-    private static final int SERVICE_VERSION = 23;
++    private static final int SERVICE_VERSION = 2307;
+
+     enum State { NO_SHIZUKU, NOT_RUNNING, OLD_SHIZUKU, NO_PERMISSION, CONNECTING, READY }
+
+diff --git a/src/com/mag/anyauto/SmartFocus.java b/src/com/mag/anyauto/SmartFocus.java
+index f26a93e..16b5ce2 100644
+--- a/src/com/mag/anyauto/SmartFocus.java
++++ b/src/com/mag/anyauto/SmartFocus.java
+@@ -15,6 +15,7 @@ final class SmartFocus {
+         final boolean phoneIme;
+         final FocusTarget focusedEditor;
+         final int splitX;
++        final boolean rootPage;
+
+         Frame(int window, List<FocusTarget> boxes) {
+             this(window, boxes, false, null);
+@@ -25,6 +26,11 @@ final class SmartFocus {
+         }
+
+         Frame(int window, List<FocusTarget> boxes, boolean phoneIme, FocusTarget focusedEditor, int splitX) {
++            this(window, boxes, phoneIme, focusedEditor, splitX, false);
++        }
++
++        Frame(int window, List<FocusTarget> boxes, boolean phoneIme, FocusTarget focusedEditor, int splitX, boolean rootPage) {
++            this.rootPage = rootPage;
+             this.window = window;
+             this.boxes = boxes;
+             this.phoneIme = phoneIme;
+@@ -34,6 +40,7 @@ final class SmartFocus {
+         }
+
+         Frame(Status status) {
++            rootPage = false;
+             this.status = status;
+             window = -1;
+             boxes = Collections.emptyList();
+diff --git a/src/com/mag/anyauto/UcarTargets.java b/src/com/mag/anyauto/UcarTargets.java
+index 7aa7dae..059601e 100644
+--- a/src/com/mag/anyauto/UcarTargets.java
++++ b/src/com/mag/anyauto/UcarTargets.java
+@@ -33,6 +33,12 @@ final class UcarTargets {
+         recognized = true;
+     }
+
++    boolean rootPage() {
++        return search != null && cruise != null && home != null && company != null
++                && routeList == null && routeStart == null && routeBack == null
++                && exit == null && cancel == null && close == null && shortcuts == null;
++    }
++
+     private static boolean encloses(FocusTarget p, FocusTarget c) {
+         return p.left <= c.left && p.top <= c.top && p.right >= c.right && p.bottom >= c.bottom;
+     }
+diff --git a/src/com/mag/anyauto/car/MirrorScreen.java b/src/com/mag/anyauto/car/MirrorScreen.java
+index 64d3b2e..01a221a 100644
+--- a/src/com/mag/anyauto/car/MirrorScreen.java
++++ b/src/com/mag/anyauto/car/MirrorScreen.java
+@@ -77,19 +77,24 @@ final class MirrorScreen extends Screen implements SurfaceCallback, Mirror.Nav {
+     @NonNull
+     @Override
+     public Template onGetTemplate() {
++        if (mirror.suspendPan()) {
++            Log.i("AA.Exit", "template without PAN; one disabled action");
++            Action inactive = new Action.Builder().setIcon(icon(R.drawable.ic_nav_bar))
++                    .setEnabled(false).build();
++            return new NavigationTemplate.Builder()
++                    .setActionStrip(new ActionStrip.Builder().addAction(inactive).build())
++                    .build();
++        }
+         Runnable repeat = mirror.repeatAction();
+-        if (mirror.suspendPan() || repeat != null) {
+-            // NavigationTemplate requires a non-empty strip. Avoid competing for knob focus.
++        if (repeat != null) {
++            Action again = new Action.Builder().setIcon(icon(R.drawable.ic_check))
++                    .setOnClickListener(repeat::run).build();
+             Action inactive = new Action.Builder().setIcon(icon(R.drawable.ic_nav_bar))
+                     .setEnabled(false).build();
+-            NavigationTemplate.Builder temporary = new NavigationTemplate.Builder()
+-                    .setActionStrip(new ActionStrip.Builder().addAction(inactive).build());
+-            if (repeat != null) {
+-                Action again = new Action.Builder().setIcon(icon(R.drawable.ic_check))
+-                        .setOnClickListener(repeat::run).build();
+-                temporary.setMapActionStrip(new ActionStrip.Builder().addAction(again).build());
+-            }
+-            return temporary.build();
++            Log.i("AA.Repeat", "show confirm");
++            return new NavigationTemplate.Builder()
++                    .setActionStrip(new ActionStrip.Builder().addAction(inactive).build())
++                    .setMapActionStrip(new ActionStrip.Builder().addAction(again).build()).build();
+         }
+         boolean buttons = Prefs.pointerButtons(getCarContext());
+         if (buttons && mirror.pointerButtons()) return pointerTemplate();
