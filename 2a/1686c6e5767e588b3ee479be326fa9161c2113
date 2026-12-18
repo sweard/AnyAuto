@@ -1,0 +1,29 @@
+experiments/dynamic-pan/BackPageTest.java
+  s_5d73b40c02d05f::t_7294ebac9fb7ba 1-23
+experiments/dynamic-pan/PanIconRegression.java
+  s_5d73b40c02d05f::t_918ee08615df0e 1-38
+experiments/dynamic-pan/PanIconTest.java
+  s_5d73b40c02d05f::t_7d5f98de6255cc 1-16
+experiments/dynamic-pan/README.md
+  s_5d73b40c02d05f::t_5b858d2dbab739 1-56
+experiments/dynamic-pan/RepeatTest.java
+  s_5d73b40c02d05f::t_c14fca5356f457 1-40
+experiments/dynamic-pan/debug.patch
+  s_5d73b40c02d05f::t_df4c55497028eb 1-1124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2a1686c6e5767e588b3ee479be326fa9161c2113",
+  "prompts": {},
+  "sessions": {
+    "s_5d73b40c02d05f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a21ac7-7e82-7622-a15d-b79c7d0ddead",
+        "model": "unknown"
+      },
+      "human_author": "fangjian <fangjian@wondertechlabs.com>"
+    }
+  }
+}
