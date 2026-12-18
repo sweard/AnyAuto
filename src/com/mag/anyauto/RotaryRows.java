@@ -6,14 +6,14 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Android Auto 18.1 on X9U at 160 dpi, rows are oldest first. */
+/** Android Auto 18.1 on X9U at 160 and 220 dpi, rows are oldest first. */
 final class RotaryRows {
     // Rotary steps are +/-1. Nudges use Mirror's UP, DOWN, LEFT, RIGHT order.
     static final int NUDGE = 10;
     static final int FOCUS_LOST = NUDGE + 4;
     static final int MAX_AGE_MS = 500;
     private static final Pattern ROW = Pattern.compile(
-            "CarApp\\.H : Received interaction event: RotaryScroll\\(event=RotaryScrollEvent\\(verticalScrollPixels=(-?64(?:\\.0+)?),[^\\n]*?uptimeMillis=(\\d+),deviceId=0\\), timeMillis=(\\d+)\\)");
+            "CarApp\\.H : Received interaction event: RotaryScroll\\(event=RotaryScrollEvent\\(verticalScrollPixels=(-?(?:64|88)(?:\\.0+)?),[^\\n]*?uptimeMillis=(\\d+),deviceId=0\\), timeMillis=(\\d+)\\)");
     record Sample(long stamp, int delta, long logged) {}
     private static final Pattern DIRECTION = Pattern.compile(
             "action=ACTION_DOWN, keyCode=KEYCODE_SYSTEM_NAVIGATION_(UP|DOWN|LEFT|RIGHT),.*?repeatCount=0, eventTime=(\\d+),.*?deviceId=0,.*?timeMillis=(\\d+)\\)");

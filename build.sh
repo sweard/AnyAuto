@@ -75,6 +75,8 @@ $BT/aapt2 link -o build/base.apk -I $JAR --manifest build/AndroidManifest.xml \
 $BT/aidl -p "$SDK/platforms/android-$COMPILE_SDK/framework.aidl" -I src -o build/gen \
     src/com/mag/anyauto/IPhoneLock.aidl
 $BT/aidl -p "$SDK/platforms/android-$COMPILE_SDK/framework.aidl" -I src -o build/gen \
+    src/com/mag/anyauto/INudge.aidl
+$BT/aidl -p "$SDK/platforms/android-$COMPILE_SDK/framework.aidl" -I src -o build/gen \
     src/com/mag/anyauto/IDisplayService.aidl
 javac --release 17 -nowarn -Xlint:-deprecation -Xlint:-options -encoding UTF-8 \
     -classpath "$JAR:$LIB_CP" -d build/classes $(find src build/gen -name '*.java')

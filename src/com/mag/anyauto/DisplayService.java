@@ -190,6 +190,7 @@ public final class DisplayService extends IDisplayService.Stub {
     @Override
     public synchronized int show(Surface s, int w, int h, int d) {
         try {
+            if (s == null) cancelSignal();
             Surface old = surface;
             if (display == null) {
                 display = create(w, h, d, s);
@@ -219,16 +220,72 @@ public final class DisplayService extends IDisplayService.Stub {
         }
     }
 
+    private IdleSignal signal;
+
+    private void cancelSignal() {
+        if (signal != null) signal.cancel();
+        signal = null;
+    }
+
+    private boolean ownsDisplay(int uid, int expectedDisplay) {
+        return carOn && uid == displayOwnerUid && expectedDisplay > 0 && expectedDisplay == displayId;
+    }
+
+    // Play and local builds may have different application IDs. Resolve the actual display owner.
+    private String ownerPackage(int uid) {
+        String[] names = context.getPackageManager().getPackagesForUid(uid);
+        if (names == null || names.length != 1) throw new SecurityException("Ambiguous display owner");
+        return names[0];
+    }
+
     @Override
-    public long[] rotarySnapshot(int expectedDisplay, long since) {
-        // Bind reads to the installation that created this display, regardless of its package name.
+    public synchronized boolean watchNudges(int expectedDisplay, INudge target, boolean start) {
         int uid = Binder.getCallingUid();
-        if (!carOn || uid != displayOwnerUid || expectedDisplay < 0 || expectedDisplay != displayId)
-            return null;
+        if (target == null || uid != displayOwnerUid) return false;
+        if (!start) {
+            if (signal != null && signal.target.asBinder().equals(target.asBinder())) cancelSignal();
+            return true;
+        }
+        if (!ownsDisplay(uid, expectedDisplay)) return false;
         long token = Binder.clearCallingIdentity();
         try {
-            long[] rows = RotaryProbe.snapshot(Math.max(since, SystemClock.elapsedRealtime() - 3500));
-            return carOn && uid == displayOwnerUid && expectedDisplay == displayId ? rows : null;
+            int host = context.getPackageManager().getApplicationInfo(RotaryProbe.HOST, 0).uid;
+            String owner = ownerPackage(uid);
+            cancelSignal();
+            signal = new IdleSignal(target, host, owner);
+            signal.start();
+            return true;
+        } catch (Exception unavailable) {
+            return false;
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    @Override
+    public int railDirection(int expectedDisplay) {
+        int uid = Binder.getCallingUid();
+        if (!ownsDisplay(uid, expectedDisplay)) return RailLayout.UNKNOWN;
+        long token = Binder.clearCallingIdentity();
+        try {
+            int direction = RotaryProbe.railDirection(ownerPackage(uid));
+            return ownsDisplay(uid, expectedDisplay) ? direction : RailLayout.UNKNOWN;
+        } catch (Exception unavailable) {
+            return RailLayout.UNKNOWN;
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    @Override
+    public long[] rotarySnapshot(int expectedDisplay, long since, boolean verifyHost) {
+        int uid = Binder.getCallingUid();
+        if (!ownsDisplay(uid, expectedDisplay)) return null;
+        long token = Binder.clearCallingIdentity();
+        try {
+            long[] rows = RotaryProbe.snapshot(Math.max(since, SystemClock.elapsedRealtime() - 3500),
+                    verifyHost ? ownerPackage(uid) : null);
+            return ownsDisplay(uid, expectedDisplay) ? rows : null;
         } catch (Exception unavailable) {
             return null;
         } finally {
@@ -262,6 +319,7 @@ public final class DisplayService extends IDisplayService.Stub {
         // move to the phone until the caller opens the app again.
         try {
             Log.i(TAG, "remaking display " + displayId + ", stretch=" + on + ", shared focus=" + share);
+            cancelSignal();
             display.release();
             display = null;
             displayId = -1;
@@ -682,6 +740,7 @@ public final class DisplayService extends IDisplayService.Stub {
     @Override
     public synchronized void keepRunning(boolean on) {
         carOn = on;
+        if (!on) cancelSignal();
         applyPhoneMode();
     }
 
@@ -904,6 +963,7 @@ public final class DisplayService extends IDisplayService.Stub {
 
     @Override
     public synchronized void close() {
+        cancelSignal();
         if (phone != null) phone.releaseNow();
         dropCarLock();
         if (display != null) {

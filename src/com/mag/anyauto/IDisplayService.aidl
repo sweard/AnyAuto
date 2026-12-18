@@ -6,6 +6,7 @@ import android.content.ComponentName;
 import android.view.MotionEvent;
 import android.view.Surface;
 import com.mag.anyauto.IPhoneLock;
+import com.mag.anyauto.INudge;
 
 interface IDisplayService {
     // Shizuku convention: destroy() must use this transaction id so unbind can stop it.
@@ -95,5 +96,7 @@ interface IDisplayService {
     boolean focusPhone(int expectedDisplay) = 20;
 
     // Active car display only. Triples of event time, movement or focus loss, and log time.
-    long[] rotarySnapshot(int expectedDisplay, long since) = 21;
+    long[] rotarySnapshot(int expectedDisplay, long since, boolean verifyHost) = 21;
+    int railDirection(int expectedDisplay) = 22;
+    boolean watchNudges(int expectedDisplay, INudge target, boolean start) = 23;
 }

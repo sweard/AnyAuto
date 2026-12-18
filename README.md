@@ -159,17 +159,21 @@ highlight or confirming restarts the three-second timer. A change to the
 window or controls, a phone keyboard or loss of host focus can end it early.
 Search fields keep their normal keyboard behavior.
 
-In pan mode, landing on the bottom control still lets you click it. Push down
-again to release focus without clicking. The car may need one more push to
-reach the Android Auto bar. While the check mark is visible, down goes
-directly to Android Auto.
+In pan mode, you can still click the last control. Nudge again toward the
+Android Auto bar to release focus without clicking. For a side bar, use the
+first control for left and the last for right. If the layout is unknown,
+push down at the bottom. The car may need another push to reach the bar.
+While the check mark is visible, a nudge toward the bar ends repeat mode.
 
 On compatible hosts you can also turn the knob to step between Amap controls.
 During active smart focus on Amap's car screen, Shizuku reads Android Auto's
-projection diagnostics locally for movement and focus loss. It passes only
-numeric input events and timing to AnyAuto. No diagnostic dump is saved.
-This depends on the host's log format and was tested with Android Auto 18.1
-and the desktop head unit at 160 dpi. If turns do nothing, use nudges in pan mode.
+projection diagnostics locally for movement, bar position and focus loss.
+Polling slows as you pause and stops after 20 seconds. While pan mode is
+idle, a listener filtered to Android Auto's UID and two log tags can trigger
+a check for fresh movements. No diagnostic dump or log text is saved.
+This depends on the host's log format. The desktop head unit tests used
+Android Auto 18.1 at 160 and 220 dpi. If the host drops input, return focus
+to the map and re-enter pan mode.
 
 With **Keyboard → On the phone**, unlock the phone while parked before opening
 Amap search. On Android 13+ smart focus tries to refocus the visible phone task

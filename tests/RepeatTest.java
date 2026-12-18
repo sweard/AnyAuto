@@ -13,13 +13,13 @@ public class RepeatTest {
         List<FocusTarget> boxes = List.of(plus, minus, row, traffic);
 
         // Landing on the bottom of either pane must not swallow the next press.
-        assert !PanExit.leave(boxes, plus, minus);
-        assert !PanExit.leave(boxes, row, traffic);
-        assert PanExit.leave(boxes, minus, minus);
-        assert PanExit.leave(boxes, traffic, traffic);
-        assert !PanExit.leave(boxes, plus, plus);
-        assert !PanExit.leave(boxes, null, minus);
-        assert !PanExit.leave(boxes, minus, null);
+        assert !PanExit.leave(boxes, plus, minus, RailLayout.BOTTOM, RailLayout.BOTTOM);
+        assert !PanExit.leave(boxes, row, traffic, RailLayout.BOTTOM, RailLayout.BOTTOM);
+        assert PanExit.leave(boxes, minus, minus, RailLayout.BOTTOM, RailLayout.BOTTOM);
+        assert PanExit.leave(boxes, traffic, traffic, RailLayout.BOTTOM, RailLayout.BOTTOM);
+        assert !PanExit.leave(boxes, plus, plus, RailLayout.BOTTOM, RailLayout.BOTTOM);
+        assert !PanExit.leave(boxes, null, minus, RailLayout.BOTTOM, RailLayout.BOTTOM);
+        assert !PanExit.leave(boxes, minus, null, RailLayout.BOTTOM, RailLayout.BOTTOM);
 
         SmartFocus focus = new SmartFocus(true);
         Frame page = new Frame(1, boxes, false, null, 300);

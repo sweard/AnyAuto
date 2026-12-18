@@ -45,7 +45,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>Cars without a touch screen (a rotary knob, a touchpad) get the <b>pointer</b>. Their only way
  * into the surface is Android Auto's pan mode: the pan button (which touch screens don't show)
  * turns it on, a nudge of the knob then arrives as a scroll of a fixed distance (75 px on the
- * desktop head unit) and a touchpad as finger distances; turning the knob sends nothing, and a
+ * desktop head unit) and a touchpad as finger distances. Rotation has no surface callback,
+ * so Amap smart focus can use host diagnostics on compatible versions. A
  * press of the knob just ends pan mode (the car's Back does not). So in pan mode the pointer
  * moves, pushing on against an edge scrolls the app (mouse-wheel events), and the end of pan mode
  * is a tap at the pointer, on the app or on the navigation bar. On the bar the pointer goes from
@@ -349,7 +350,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     public void hold(boolean on) {
         io.post(() -> {
             hold = on;
-            if (on) { stopRepeat(); stopKnob(); }
+            if (on) { stopWake(); stopRepeat(); stopKnob(); }
             sync();
         });
     }
@@ -385,7 +386,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         io.post(() -> {
             if (suspendPan) return;
             // a touch screen as well (some cars have both): its taps aren't the end of pan mode
-            if (panning) { panTouched = true; stopKnob(); }
+            if (panning) { panTouched = true; stopWake(); stopKnob(); }
             tap(x, y);
         });
     }
@@ -509,7 +510,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 cancelPhoneInput();
             }
             panning = on;
-            if (!on) stopKnob();
+            if (!on) { stopWake(); stopKnob(); }
             io.removeCallbacks(hidePointer);
             io.removeCallbacks(pointerClick);
             io.removeCallbacks(panIdleNow);
@@ -606,12 +607,12 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         }
     }
 
-    /** Android Auto went idle: its pan mode is dead until the pan button is pressed again. */
+    /** A fresh movement can resume pan, but an idle pan-off must never click. */
     private void panIdleNow() {
         if (!panning) return;
+        if (!stepping) armWake();
         panIdle = true;
-        stopKnob();
-        if (stepping) return;
+        if (stepping) { stopKnob(); return; }
         if (car && !panTouched && smartPointer && pointerShown && focus.selected() != null) {
             idleTarget = focus.hold(readFocus(), SystemClock.elapsedRealtime());
             if (idleTarget != null) {
@@ -701,7 +702,10 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         // While a pan press is pending, keep the original target for the final recheck.
         if (on && io.hasCallbacks(pointerClick)) return;
         pointerShown = on;
-        if (!on) stopKnob();
+        if (!on) {
+            if (!panIdle || !panning) stopWake();
+            stopKnob();
+        }
         io.removeCallbacks(refreshFocus);
         if (!on) {
             io.removeCallbacks(pointerClick);
@@ -726,6 +730,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     }
 
     private void showFreePointer() {
+        stopWake();
         // A disappearing target must never turn the same press into a coordinate tap.
         if (hadOutline) needsMove = true;
         stopKnob();
@@ -735,6 +740,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     }
 
     private void clearSelection() {
+        stopWake();
         stopRepeat();
         stopKnob();
         cancelPhoneInput();
@@ -832,19 +838,96 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (start) main.post(listener::onMirrorChanged);
     }
 
-    private void repeatMove(int dir, SmartFocus.Frame live) {
+    private void repeatMove(int dir, SmartFocus.Frame live, boolean nudge) {
         if (!repeatValid(live)) { stopRepeat(); return; }
-        // When the native confirm action owns focus, DOWN belongs to the host's bottom bar.
-        if (dir == DOWN) { stopRepeat(); return; }
+        // A nudge toward the system rail belongs to the host. Rotation stays in the list.
+        if (nudge && dir == rail) { stopRepeat(); return; }
         updateFocus(dir, live);
         renewRepeat(live);
     }
 
     private KnobReader knob;
+    private int rail = DOWN;
+    private Wake watch;
+
+    // One callback per pan session. Late callbacks must not wake a new display or app.
+    private final class Wake extends INudge.Stub {
+        final IDisplayService service = pushedTo;
+        final int display = displayId;
+        final NudgePairs pairs = new NudgePairs();
+
+        private boolean current(long logged) {
+            long age = SystemClock.elapsedRealtime() - logged;
+            return watch == this && display == displayId && pushedTo == service && panning
+                    && !stepping && !suspendPan && !mightStillPan && canReadKnob()
+                    && focusMode().useFocus(AmapFocusService.current() != null)
+                    && age >= 0 && age <= RotaryRows.MAX_AGE_MS;
+        }
+
+        @Override public void rotationHint(long observed) {
+            io.post(() -> {
+                if (!panIdle || !current(observed)) return;
+                if (knob != null && knob.hint()) return;
+                startKnob(observed);
+            });
+        }
+
+        @Override public void direction(int dir, long logged) {
+            // Give a native scroll the first chance to handle this nudge.
+            io.postDelayed(() -> {
+                if (dir < UP || dir > RIGHT || !current(logged)) return;
+                if (!pairs.take(dir, logged, false)) return;
+                SmartFocus.Frame frame = readFocus();
+                if (!canWake(frame)) return;
+                if (panIdle) panActive();
+                if (!acceptTurn() || !focus.canTap(frame)) return;
+                float step = 75 * dpi / 160f;
+                movePointer(dir == LEFT ? -step : dir == RIGHT ? step : 0,
+                        dir == UP ? -step : dir == DOWN ? step : 0);
+            }, 55);
+        }
+    }
+
+    private static boolean canWake(SmartFocus.Frame frame) {
+        return frame.status == SmartFocus.Status.READY && !frame.phoneIme && frame.splitX != StepOrder.SPATIAL;
+    }
+
+    private void armWake() {
+        if (watch != null || !panning || !acceptTurn() || knob == null) return;
+        Wake next = new Wake();
+        try {
+            if (next.service.watchNudges(next.display, next, true)) watch = next;
+        } catch (RemoteException | SecurityException unavailable) {
+            // Native scroll remains available without the optional listener.
+        }
+    }
+
+    private void stopWake() {
+        Wake old = watch;
+        watch = null;
+        if (old == null) return;
+        try {
+            old.service.watchNudges(old.display, old, false);
+        } catch (RemoteException | SecurityException ignored) {}
+    }
+
+    private void readRail(KnobReader reader) {
+        try {
+            int dir = reader.service.railDirection(reader.display);
+            io.post(() -> {
+                if (knob == reader) rail = dir >= UP && dir <= RIGHT ? dir : DOWN;
+            });
+        } catch (RemoteException | SecurityException ignored) {}
+    }
 
     private boolean acceptTurn() {
-        return car && carShowing == this && owner == this && screen != null && (panning || repeat != null) && !panIdle
-                && !panTouched && !hold && smartPointer && pointerShown && pushedOn && pushedTo != null
+        return canReadKnob() && smartPointer && pointerShown && (panning || repeat != null)
+                && (!panIdle || (panning && idleTarget != null));
+    }
+
+    private boolean canReadKnob() {
+        return car && carShowing == this && owner == this && screen != null
+                && !panTouched && !hold && pushedOn && pushedTo != null
                 && problem == null && displayId >= 0 && launched != null && launched.equals(app)
                 && AmapFocusService.AMAP.equals(app.getPackageName()) && !io.hasCallbacks(pointerClick);
     }
@@ -861,22 +944,44 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             stopKnob();
             return;
         }
-        if (knob != null && knob.display == displayId && knob.service == pushedTo) return;
+        if (knob != null && knob.running() && knob.display == displayId && knob.service == pushedTo) return;
+        startKnob(0);
+    }
+
+    private void startKnob(long observed) {
         stopKnob();
-        knob = new KnobReader(displayId, pushedTo, (reader, turns) -> io.post(() -> {
-            if (knob != reader || !acceptTurn() || displayId != reader.display || reader.service != pushedTo) return;
+        Wake source = watch;
+        knob = new KnobReader(displayId, pushedTo, observed, (reader, turns) -> io.post(() -> {
+            if (knob != reader || displayId != reader.display || reader.service != pushedTo) return;
+            if (panIdle && observed > 0 && turns.stream().anyMatch(t -> Math.abs(t.delta()) == 1)) {
+                if (source == null || !source.current(turns.get(0).logged()) || !canWake(readFocus())) {
+                    stopKnob();
+                    return;
+                }
+                panActive();
+            }
+            if (!acceptTurn()) return;
             if (turns.stream().anyMatch(t -> t.delta() == RotaryRows.FOCUS_LOST)) {
-                stopRepeat();
+                if (panning) {
+                    armWake();
+                    panIdle = true;
+                    io.removeCallbacks(panIdleNow);
+                    showPointer(false);
+                } else stopRepeat();
                 return;
             }
             SmartFocus.Frame live = readFocus();
+            if (panIdle && (live.phoneIme || idleTarget == null || !confirmationValid(idleTarget))) {
+                stopKnob();
+                return;
+            }
             if (live.status != SmartFocus.Status.READY || live.splitX == StepOrder.SPATIAL || !focus.canTap(live)) return;
             for (RotaryRows.Sample turn : turns) {
                 if (!acceptTurn() || SystemClock.elapsedRealtime() - turn.logged() > RotaryRows.MAX_AGE_MS) break;
                 boolean nudge = turn.delta() >= RotaryRows.NUDGE;
                 int dir = nudge ? turn.delta() - RotaryRows.NUDGE : turn.delta() > 0 ? RIGHT : LEFT;
                 if (repeat != null) {
-                    repeatMove(dir, live);
+                    repeatMove(dir, live, nudge);
                     continue;
                 }
                 if (nudge) continue; // host delivers nudges via SurfaceCallback in pan
@@ -885,7 +990,12 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 updateFocus(dir, live);
             }
         }));
-        knob.start();
+        KnobReader session = knob;
+        session.start();
+        if (observed == 0) {
+            rail = DOWN;
+            new Thread(() -> readRail(session), "AA-rail").start();
+        }
     }
 
     private void refreshFocus() {
@@ -994,16 +1104,18 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         float s = dpi / 160f;
         boolean nudge = (dx == 0) != (dy == 0) && Math.max(Math.abs(dx), Math.abs(dy)) >= NUDGE_MIN_DP * s;
         if (nudge) {
+            if (knob != null) knob.wake();
             int dir = dx > 0 ? RIGHT : dx < 0 ? LEFT : dy > 0 ? DOWN : UP;
             if (smartPointer) {
-                if (dir == DOWN && acceptTurn()) {
+                if (dir == rail && acceptTurn()) {
                     SmartFocus.Frame live = readFocus();
                     FocusTarget selected = focus.selected();
                     boolean ready = live.status == SmartFocus.Status.READY && live.splitX != StepOrder.SPATIAL
                             && !live.phoneIme && focus.canTap(live);
                     updateFocus(dir, live);
                     FocusTarget after = focus.selected();
-                    if (ready && focus.canTap(live) && PanExit.leave(live.boxes, selected, after)) {
+                    if (ready && (dir == DOWN || live.splitX != StepOrder.SPATIAL) && focus.canTap(live)
+                            && PanExit.leave(live.boxes, selected, after, dir, rail)) {
                         releaseToHost();
                     }
                     return;
@@ -1180,7 +1292,13 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** A drag's distances; in pan mode, the knob's or touchpad's (they move the pointer). */
     public void scroll(float dx, float dy) {
+        long now = SystemClock.elapsedRealtime();
         io.post(() -> {
+            if (watch != null && panning && (dx == 0) != (dy == 0)
+                    && Math.max(Math.abs(dx), Math.abs(dy)) >= NUDGE_MIN_DP * dpi / 160f) {
+                int dir = dx > 0 ? RIGHT : dx < 0 ? LEFT : dy > 0 ? DOWN : UP;
+                if (!watch.pairs.take(dir, now, true)) return;
+            }
             cancelPhoneInput();
             if (suspendPan) return;
             if (mightStillPan) {
@@ -1331,6 +1449,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             io.removeCallbacks(restorePan);
             io.removeCallbacks(verifyRepeat);
             repeat = null;
+            stopWake();
             stopKnob();
             cancelPhoneInput();
             touch.cancel();
@@ -1456,6 +1575,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      * surface is gone. The new one needs all that the old one knew, and the display its input.
      */
     private void letGo() {
+        stopWake();
         io.removeCallbacks(attach);
         if (!compositor.detach()) {
             Log.w(TAG, "drawing is stuck in a surface nobody reads: starting afresh");
@@ -1573,7 +1693,10 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             touch.area(vw, vh, vd, null);
         }
         sync();
-        if (px >= 0) showPointer(pointerShown); // still inside the app and the bar
+        // Host controls can reappear during wake verification. A redundant hide would
+        // cancel that read. Real geometry changes already reset selection and watch.
+        if (panIdle && panning && !pointerShown && watch != null && idleTarget == null) return;
+        if (px >= 0) showPointer(pointerShown);
     }
 
     /**
@@ -1709,6 +1832,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     private void push() {
         IDisplayService s = Shell.service();
+        if (s != pushedTo) { stopWake(); stopKnob(); }
         if (s == null) {
             pushedTo = null;
             displayId = -1;
@@ -1746,6 +1870,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 pushedStretch = stretch;
                 pushedSharedFocus = share;
                 if (displayId >= 0 && id != displayId) {
+                    stopWake();
+                    stopKnob();
                     cancelPhoneInput();
                     Log.i(TAG, "display " + displayId + " remade as " + id + " (shared focus " + share + ")");
                     displayId = id;
