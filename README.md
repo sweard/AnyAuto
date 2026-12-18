@@ -126,6 +126,13 @@ to use control selection.
 * **Smart focus** uses only the outline. If no target is found, pressing won't tap.
 * **Free pointer** uses only the ring and skips control scanning.
 
+Smart focus looks for editable fields and controls that expose a click action.
+It groups nested copies of a button, prefers individual actions in a toolbar and
+skips targets covered by controls in front. Left and right prefer the same row.
+Up and down prefer the same column. A partial scan is retried before movement
+and cannot authorize a tap. If an app exposes several actions as a single
+control, switch to **Free pointer** to reach them individually.
+
 Enter pan mode (✥) to highlight the nearest control. Amap alone gives priority
 to its search bar, including in a landscape side panel, and avoids starting
 on the divider. Nudge the knob to move the highlight and press

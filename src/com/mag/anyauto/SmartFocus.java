@@ -131,18 +131,19 @@ final class SmartFocus {
         return false;
     }
 
+    static boolean searchShape(FocusTarget t, int width, int height) {
+        int w = t.right - t.left, h = t.bottom - t.top;
+        // Landscape Amap puts search in a side panel (370 of 800 px on the DHU).
+        boolean panel = width > height && t.y() <= height / 3
+                && w >= width / 3 && (t.left <= width / 8 || t.right >= width * 7 / 8);
+        return t.y() <= height * 3 / 5 && (w >= width / 2 || panel)
+                && w >= 4 * h && h <= height / 4;
+    }
+
     private static FocusTarget searchBar(Frame frame, int width, int height) {
         FocusTarget search = null;
         for (FocusTarget t : frame.boxes) {
-            // Amap's home search is a wide clickable bar. On the search page prefer the editor.
-            int w = t.right - t.left, h = t.bottom - t.top;
-            // Landscape Amap puts search in a side panel (370 of 800 px on the DHU).
-            // Allow shorter bars only near the top of a landscape screen, to exclude list rows.
-            boolean panel = width > height && t.y() <= height / 3
-                    && w >= width / 3 && (t.left <= width / 8 || t.right >= width * 7 / 8);
-            if (t.y() <= height * 3 / 5 && (w >= width / 2 || panel)
-                    && w >= 4 * h && h <= height / 4
-                    && (search == null || (t.editor && !search.editor)
+            if (searchShape(t, width, height) && (search == null || (t.editor && !search.editor)
                     || (t.editor == search.editor && t.y() < search.y()))) search = t;
         }
         return search;
