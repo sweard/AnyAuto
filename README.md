@@ -290,8 +290,8 @@ Both commands use committed sources from `HEAD` and the same private signing JSO
 Keep the key outside version control.
 
 ```sh
-bash tools/build-play-aab.sh . /path/to/signing-key.json AnyAuto-0.17.1.aab
-bash tools/build-play-aab.sh --github-apk . /path/to/signing-key.json AnyAuto-0.17.1-universal.apk
+bash tools/build-play-aab.sh . /path/to/signing-key.json AnyAuto-0.17.2.aab
+bash tools/build-play-aab.sh --github-apk . /path/to/signing-key.json AnyAuto-0.17.2-universal.apk
 ```
 
 Use the actual version name in the output filenames. For GitHub, publish the universal
