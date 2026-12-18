@@ -1,0 +1,29 @@
+experiments/rotary-dhu/PanExitTest.java
+  s_5d73b40c02d05f::t_a1e8672473afaf 1-21
+experiments/rotary-dhu/README.md
+  s_5d73b40c02d05f::t_7ab4f5918cbc53 1-36
+experiments/rotary-dhu/Replay.java
+  s_5d73b40c02d05f::t_bf9d4d858e4804 1-34
+experiments/rotary-dhu/debug.patch
+  s_5d73b40c02d05f::t_b30fa0335df08b 1-605
+experiments/rotary-dhu/replay.py
+  s_5d73b40c02d05f::t_cd41febcfa0cb2 1-8
+experiments/rotary-dhu/samples.json
+  s_5d73b40c02d05f::t_5c31bc94282de4 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "16d3313814dca04b1f84bea0d754c72e6b3162a7",
+  "prompts": {},
+  "sessions": {
+    "s_5d73b40c02d05f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a21ac7-7e82-7622-a15d-b79c7d0ddead",
+        "model": "unknown"
+      },
+      "human_author": "fangjian <fangjian@wondertechlabs.com>"
+    }
+  }
+}
