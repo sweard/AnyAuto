@@ -1,0 +1,6 @@
+{"id":1,"command":"register","name":"AnyAuto Rotary Calibration","vid":4660,"pid":9001,"bus":"usb","configuration":[{"type":100,"data":[2]},{"type":102,"data":[8]}]}
+{"id":1,"command":"delay","duration":1300}
+{"id":1,"command":"inject","events":[2,8,2,0,0,0]}
+{"id":1,"command":"delay","duration":450}
+{"id":1,"command":"inject","events":[2,8,-1,0,0,0]}
+{"id":1,"command":"delay","duration":700}

@@ -1,0 +1,9 @@
+__pycache__/
+*.class
+*.png
+*.log
+*.csv
+!rotary-step-lab/x9u-zones/home.csv
+*.aab
+*.p12
+signing-key.json

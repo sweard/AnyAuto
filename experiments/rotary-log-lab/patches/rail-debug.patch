@@ -1,0 +1,191 @@
+diff --git a/src/com/mag/anyauto/DisplayService.java b/src/com/mag/anyauto/DisplayService.java
+index b11b34a..9e3ff1b 100644
+--- a/src/com/mag/anyauto/DisplayService.java
++++ b/src/com/mag/anyauto/DisplayService.java
+@@ -860,6 +860,23 @@ public final class DisplayService extends IDisplayService.Stub {
+         return display == null ? -1 : ownGroup ? 0 : 1;
+     }
+
++    @Override
++    public int railDirection(int expectedDisplay) {
++        if (expectedDisplay <= 0 || !carOn || displayId != expectedDisplay) return RailLayout.UNKNOWN;
++        int uid = Binder.getCallingUid();
++        long token = Binder.clearCallingIdentity();
++        try {
++            if (context.getPackageManager().getApplicationInfo("com.zole.anyauto.debug", 0).uid != uid)
++                return RailLayout.UNKNOWN;
++            return PanWindow.railDirection();
++        } catch (Exception e) {
++            Log.w("AA.Rail", "layout unavailable: " + e.getClass().getSimpleName());
++            return RailLayout.UNKNOWN;
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++    }
++
+     // Temporary DHU test only. Never accept a target screen or coordinates from the client.
+     @Override
+     public boolean backFromPan(int expectedDisplay) {
+diff --git a/src/com/mag/anyauto/IDisplayService.aidl b/src/com/mag/anyauto/IDisplayService.aidl
+index ad974a1..2d8f383 100644
+--- a/src/com/mag/anyauto/IDisplayService.aidl
++++ b/src/com/mag/anyauto/IDisplayService.aidl
+@@ -95,4 +95,5 @@ interface IDisplayService {
+     boolean focusPhone(int expectedDisplay) = 20;
+     long[] rotarySnapshot(int expectedDisplay, long since) = 21;
+     boolean backFromPan(int expectedDisplay) = 22;
++    int railDirection(int expectedDisplay) = 23;
+ }
+diff --git a/src/com/mag/anyauto/Mirror.java b/src/com/mag/anyauto/Mirror.java
+index 806a575..850a96c 100644
+--- a/src/com/mag/anyauto/Mirror.java
++++ b/src/com/mag/anyauto/Mirror.java
+@@ -836,10 +836,10 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         if (start) main.post(listener::onMirrorChanged);
+     }
+
+-    private void repeatMove(int dir, SmartFocus.Frame live) {
++    private void repeatMove(int dir, SmartFocus.Frame live, boolean nudge) {
+         if (!repeatValid(live)) { stopRepeat("stale move"); return; }
+-        // When the native confirm action owns focus, DOWN belongs to the host's bottom bar.
+-        if (dir == DOWN) { stopRepeat("down to host"); return; }
++        // Native confirm already owns focus. Do not treat rotation as a nudge.
++        if (dir == rail && nudge) { stopRepeat("toward rail"); return; }
+         updateFocus(dir, live);
+         FocusTarget after = focus.selected();
+         renewRepeat(live);
+@@ -847,6 +847,18 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     }
+
+     private KnobReader knob;
++    private int rail = DOWN;
++    private void readRail(KnobReader reader) {
++        long start = SystemClock.elapsedRealtime();
++        try {
++            int raw = reader.service.railDirection(reader.display);
++            io.post(() -> {
++                if (knob != reader) return;
++                rail = raw >= UP && raw <= RIGHT ? raw : DOWN;
++                Log.i("AA.Rail", "raw=" + raw + " dir=" + rail + " ms=" + (SystemClock.elapsedRealtime()-start));
++            });
++        } catch (Exception e) { Log.w("AA.Rail", "read failed"); }
++    }
+
+     private boolean acceptTurn() {
+         return car && carShowing == this && owner == this && screen != null && (panning || repeat != null) && !panIdle
+@@ -881,7 +893,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+                 if (!acceptTurn() || SystemClock.elapsedRealtime()-turn.logged() > 500) break;
+                 if (repeat != null) {
+                     int dir = turn.delta() >= 10 ? turn.delta() - 10 : turn.delta() > 0 ? RIGHT : LEFT;
+-                    repeatMove(dir, live);
++                    repeatMove(dir, live, turn.delta() >= 10);
+                     continue;
+                 }
+                 if (turn.delta() >= 10) continue; // host delivers nudges via SurfaceCallback in pan
+@@ -894,7 +906,10 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+                         + " to=" + after.x() + "," + after.y() + " dt=" + (SystemClock.elapsedRealtime()-turn.logged()));
+             }
+         }));
++        rail = DOWN;
++        KnobReader session = knob;
+         knob.start();
++        new Thread(() -> readRail(session), "AA-rail").start();
+     }
+
+     private void refreshFocus() {
+@@ -1005,16 +1020,20 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         if (nudge) {
+             int dir = dx > 0 ? RIGHT : dx < 0 ? LEFT : dy > 0 ? DOWN : UP;
+             if (smartPointer) {
+-                if (dir == DOWN && acceptTurn()) {
++                if (acceptTurn()) {
+                     SmartFocus.Frame live = readFocus();
+                     FocusTarget selected = focus.selected();
+                     boolean ready = live.status == SmartFocus.Status.READY && live.splitX != StepOrder.SPATIAL
+                             && !live.phoneIme && focus.canTap(live);
+                     updateFocus(dir, live);
+                     FocusTarget after = focus.selected();
+-                    if (after != null) Log.i("AA.Exit", "down to=" + after.x() + "," + after.y());
+-                    if (ready && focus.canTap(live) && PanExit.leave(live.boxes, selected, after)) {
+-                        Log.i("AA.Exit", "second down");
++                    if (after != null) Log.i("AA.Rail", "nudge=" + dir + " rail=" + rail + " to="
++                            + after.x() + "," + after.y() + " same=" + after.sameBox(selected));
++                    if (dir == rail && ready && focus.canTap(live) && live.boxes.size() >= 2
++                            && selected != null && selected.sameBox(after)
++                            && (dir == LEFT || dir == RIGHT ||
++                                FocusTarget.next(live.boxes, selected.x(), selected.y(), 0, dir == DOWN ? 1 : -1) == null)) {
++                        Log.i("AA.Rail", "release=" + dir);
+                         releaseToHost(after);
+                     }
+                     return;
+diff --git a/src/com/mag/anyauto/PanWindow.java b/src/com/mag/anyauto/PanWindow.java
+index bb1d4c1..3119963 100644
+--- a/src/com/mag/anyauto/PanWindow.java
++++ b/src/com/mag/anyauto/PanWindow.java
+@@ -40,6 +40,22 @@ final class PanWindow {
+         }
+     }
+
++    static int railDirection() throws Exception {
++        int[] result = {RailLayout.UNKNOWN};
++        boolean[] active = {false}, seen = {false};
++        dump(s -> {
++            if (s.contains("activeProjectionApps:") &&
++                    s.contains("ComponentInfo{com.zole.anyauto.debug/com.mag.anyauto.car.AnyAutoService}"))
++                active[0] = true;
++            if (s.trim().startsWith("regionInfoMap:")) {
++                if (seen[0]) throw new IOException("multiple layouts");
++                seen[0] = true;
++                result[0] = RailLayout.parse(s);
++            }
++        }, "/system/bin/dumpsys", "-t", "1", "activity", "service", AA + "/.service.GearheadService");
++        return active[0] ? result[0] : RailLayout.UNKNOWN;
++    }
++
+     private static String focused() throws Exception {
+         String[] tag = { null };
+         boolean[] active = { false };
+diff --git a/src/com/mag/anyauto/RailLayout.java b/src/com/mag/anyauto/RailLayout.java
+new file mode 100644
+index 0000000..1c93a0e
+--- /dev/null
++++ b/src/com/mag/anyauto/RailLayout.java
+@@ -0,0 +1,38 @@
++package com.mag.anyauto;
++
++import java.util.regex.Pattern;
++
++/** Same direction order as Mirror. Reject incomplete or ambiguous region maps. */
++final class RailLayout {
++    static final int UNKNOWN = -1, TOP = 0, BOTTOM = 1, LEFT = 2, RIGHT = 3;
++    private static final Pattern REGION = Pattern.compile(
++        "(?:\\{|, )(RAIL|FULLSCREEN)=RegionInfo\\{bounds=Rect\\((\\d{1,5}), (\\d{1,5}) - (\\d{1,5}), (\\d{1,5})\\)");
++    record Box(int l, int t, int r, int b) {}
++    static int parse(String line) {
++        var m = REGION.matcher(line);
++        Box bar = null, screen = null;
++        while (m.find()) {
++            Box box = new Box(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)),
++                              Integer.parseInt(m.group(4)), Integer.parseInt(m.group(5)));
++            if (box.l >= box.r || box.t >= box.b) return UNKNOWN;
++            if (m.group(1).equals("RAIL")) {
++                if (bar != null) return UNKNOWN;
++                bar = box;
++            } else {
++                if (screen != null) return UNKNOWN;
++                screen = box;
++            }
++        }
++        if (bar == null || screen == null || bar.l < screen.l || bar.t < screen.t
++                || bar.r > screen.r || bar.b > screen.b) return UNKNOWN;
++        if (bar.t == screen.t && bar.b == screen.b && 2*(bar.r-bar.l) < screen.r-screen.l) {
++            if (bar.l == screen.l) return LEFT;
++            if (bar.r == screen.r) return RIGHT;
++        }
++        if (bar.l == screen.l && bar.r == screen.r && 2*(bar.b-bar.t) < screen.b-screen.t) {
++            if (bar.t == screen.t) return TOP;
++            if (bar.b == screen.b) return BOTTOM;
++        }
++        return UNKNOWN;
++    }
++}

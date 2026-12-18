@@ -1,0 +1,299 @@
+--- /dev/null
++++ b/src/com/mag/anyauto/StepOrder.java
+@@ -0,0 +1,34 @@
++package com.mag.anyauto;
++
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.List;
++
++final class StepOrder {
++    // Resolve the row anchor first, avoiding pairwise fuzzy comparisons in a comparator.
++    static FocusTarget adjacent(List<FocusTarget> boxes, FocusTarget current, int dx, int splitX) {
++        ArrayList<FocusTarget> ordered = new ArrayList<>(boxes);
++        ordered.sort(Comparator.comparingInt(FocusTarget::y).thenComparingInt(FocusTarget::x));
++        for (int start = 0; start < ordered.size();) {
++            FocusTarget anchor = ordered.get(start);
++            int end = start + 1;
++            while (end < ordered.size()) {
++                FocusTarget item = ordered.get(end);
++                int height = Math.min(item.bottom - item.top, anchor.bottom - anchor.top);
++                if (2 * (item.y() - anchor.y()) > height) break;
++                end++;
++            }
++            ordered.subList(start, end).sort(Comparator.comparingInt(FocusTarget::x)
++                    .thenComparingInt(FocusTarget::y));
++            start = end;
++        }
++        // Stable partition keeps the original reading order within each pane.
++        if (splitX > 0) ordered.sort(Comparator.comparingInt(t -> t.x() < splitX ? 0 : 1));
++        for (int i = 0; i < ordered.size(); i++) {
++            if (!ordered.get(i).sameBox(current)) continue;
++            int next = i + Integer.signum(dx);
++            return next < 0 || next >= ordered.size() ? current : ordered.get(next);
++        }
++        return current;
++    }
++}
+--- /dev/null
++++ b/src/com/mag/anyauto/UcarTargets.java
+@@ -0,0 +1,109 @@
++package com.mag.anyauto;
++
++import java.util.ArrayList;
++import java.util.List;
++
++// Bound to one Amap accessibility scan. No nodes or text survive the traversal.
++final class UcarTargets {
++    FocusTarget home, company, search, cruise, routeList, routeBack, routeStart;
++    FocusTarget exit, cancel, close, zoom, history, shortcuts;
++    final List<FocusTarget> empty = new ArrayList<>();
++    final List<FocusTarget> routeRows = new ArrayList<>();
++
++    void record(String id, FocusTarget b, boolean clickable, boolean blank, boolean row) {
++        if (row && clickable) routeRows.add(b);
++        if (blank && clickable && id.isEmpty()) empty.add(b);
++        switch (id) {
++            case "hc_home_search": search=b; break;
++            case "hc_go_home": if (clickable) home=b; break;
++            case "hc_go_company": if (clickable) company=b; break;
++            case "hc_cruise": cruise=b; break;
++            case "hc_result_search_list": routeList=b; break;
++            case "hc_result_back_btn": routeBack=b; break;
++            case "hc_result_navi_btn": routeStart=b; break;
++            case "hc_common_scale_large_btn": zoom=b; break;
++            case "hc_search_history_list": history=b; break;
++            case "hc_search_go_home_btn": shortcuts=b; break;
++            case "hc_navi_exit_navi_btn": if (clickable) close=b; break;
++            case "hc_navi_exit_navi_bar_positive": exit=b; break;
++            case "car_projection_exit_navi_cancel": cancel=b; break;
++        }
++    }
++
++    static boolean encloses(FocusTarget p, FocusTarget c) {
++        return p != null && c != null && p.left <= c.left && p.top <= c.top
++                && p.right >= c.right && p.bottom >= c.bottom;
++    }
++
++    // A clickable parent already survived occlusion filtering. Use only the real Label bounds.
++    private boolean exitPair(List<FocusTarget> boxes) {
++        if (exit == null || cancel == null || exit.right > cancel.left
++                || Math.abs(exit.y()-cancel.y()) > (exit.bottom-exit.top)/4) return false;
++        for (int i=0; i<boxes.size(); i++) {
++            FocusTarget p=boxes.get(i);
++            if (!p.editor && encloses(p,exit) && encloses(p,cancel)
++                    && exit.bottom-exit.top >= (p.bottom-p.top)*3/4
++                    && cancel.bottom-cancel.top >= (p.bottom-p.top)*3/4
++                    && Math.min(exit.right-exit.left,cancel.right-cancel.left) >= (p.right-p.left)/3) {
++                boxes.set(i,exit);
++                boxes.add(i+1,cancel);
++                return true;
++            }
++        }
++        return false;
++    }
++
++    // Enlarge a single descendant to a known action. Never collapse independent siblings.
++    private static void promote(List<FocusTarget> boxes, FocusTarget action) {
++        if (action==null) return;
++        int idx=-1;
++        for (int i=0; i<boxes.size(); i++) {
++            FocusTarget t=boxes.get(i);
++            if (encloses(action,t)) {
++                if (idx>=0 || t.editor) return;
++                idx=i;
++            } else if (t.contains(action.x(),action.y())) return;
++        }
++        if (idx>=0) boxes.set(idx,action);
++    }
++
++    private void mergeRoutes(List<FocusTarget> boxes) {
++        if (routeList==null || routeStart==null) return;
++        for (FocusTarget row:routeRows) {
++            if (!encloses(routeList,row) || row.right-row.left < (routeList.right-routeList.left)*4/5
++                    || row.bottom-row.top > (routeList.right-routeList.left)/2) continue;
++            ArrayList<FocusTarget> items=new ArrayList<>();
++            for (FocusTarget t:boxes) if (encloses(row,t)) items.add(t);
++            if (items.size()!=2) continue;
++            FocusTarget a=items.get(0),b=items.get(1);
++            if (a.editor || b.editor || (a.bottom>b.top && b.bottom>a.top)
++                    || Math.abs(a.left-b.left)>3 || Math.abs(a.right-b.right)>3
++                    || a.right-a.left < (row.right-row.left)*3/4) continue;
++            boxes.set(boxes.indexOf(a),row);
++            boxes.remove(b);
++        }
++        if (routeBack!=null && boxes.stream().anyMatch(b->b.sameBox(routeBack))) {
++            boxes.removeIf(t->!t.editor && !t.sameBox(routeBack) && encloses(t,routeBack)
++                    && t.bottom<=routeList.top && t.right-t.left>=routeList.right-routeList.left);
++        }
++    }
++
++    int normalize(List<FocusTarget> boxes, int width) {
++        if (exitPair(boxes)) return 0;
++        promote(boxes,close);
++        promote(boxes,home);
++        promote(boxes,company);
++        if (search!=null && cruise!=null) {
++            boxes.removeIf(t -> !t.editor && empty.stream().anyMatch(t::sameBox)
++                    && Math.abs(t.left-cruise.left)<=2 && Math.abs(t.bottom-cruise.top)<=2
++                    && t.right<=cruise.right && t.top>search.bottom);
++        }
++        mergeRoutes(boxes);
++        if (history!=null && shortcuts!=null && history.right < shortcuts.left)
++            return (history.right+shortcuts.left)/2;
++        FocusTarget panel = routeStart != null ? routeStart : search;
++        if (panel!=null && zoom!=null && panel.right<zoom.left && panel.right < width*2/3)
++            return (panel.right+zoom.left)/2;
++        return 0;
++    }
++}
+--- a/src/com/mag/anyauto/SmartFocus.java
++++ b/src/com/mag/anyauto/SmartFocus.java
+@@ -13,6 +13,7 @@
+         final List<FocusTarget> boxes;
+         final Status status;
+         final boolean phoneIme;
++        int splitX;
+         final FocusTarget focusedEditor;
+
+         Frame(int window, List<FocusTarget> boxes) {
+@@ -179,7 +180,9 @@
+         }
+         if (current == null) current = search != null ? search : nearest;
+         if (dx != 0 || dy != 0) {
+-            FocusTarget next = FocusTarget.next(frame.boxes, current.x(), current.y(), dx, dy);
++            FocusTarget next = dx == 0
++                    ? FocusTarget.next(frame.boxes, current.x(), current.y(), dx, dy)
++                    : StepOrder.adjacent(frame.boxes, current, dx, frame.splitX);
+             if (next != null) current = next;
+         }
+         window = frame.window;
+--- a/src/com/mag/anyauto/AmapFocusService.java
++++ b/src/com/mag/anyauto/AmapFocusService.java
+@@ -61,6 +61,7 @@
+         return new Frame(Status.BUSY);
+     }
+
++    private String lastTrace;
+     private Frame scan(String pkg, int id, int width, int height, int dpi) {
+         android.util.SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
+         List<AccessibilityWindowInfo> windows = all.get(id);
+@@ -84,7 +85,21 @@
+             if (phone != null) for (AccessibilityWindowInfo window : phone) {
+                 if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) ime = true;
+             }
+-            return new Frame(w.getId(), boxes, ime, scan.editor);
++            Frame result = new Frame(w.getId(), boxes, ime, scan.editor);
++            if (scan.ucar != null) {
++                UcarTargets u = scan.ucar;
++                int before = boxes.size();
++                result.splitX = u.normalize(boxes, width);
++                StringBuilder trace = new StringBuilder("n=" + before + "->" + boxes.size()
++                        + " split=" + result.splitX + " rows=" + u.routeRows.size()
++                        + " ids=" + scan.ids + " empty=" + u.empty.size()
++                        + " exit=" + (u.exit != null) + "/" + (u.cancel != null));
++                for (FocusTarget b : boxes) trace.append(" ").append(b.left).append(",").append(b.top)
++                        .append(",").append(b.right).append(",").append(b.bottom);
++                String str = trace.toString();
++                if (!str.equals(lastTrace)) android.util.Log.i("ZoneScan", lastTrace = str);
++            }
++            return result;
+         }
+         return new Frame(Status.MISSING);
+     }
+@@ -93,6 +108,9 @@
+         final String pkg;
+         final int width, height, minSize;
+         final FocusCandidates targets;
++        final UcarTargets ucar;
++        int ids;
++        int routeDepth = -1;
+         FocusTarget editor;
+         static final int TIME_MS = 260;
+         final long until = SystemClock.uptimeMillis() + TIME_MS;
+@@ -101,6 +119,7 @@
+
+         Scan(String pkg, int width, int height, int dpi) {
+             this.pkg = pkg;
++            ucar = AMAP.equals(pkg) ? new UcarTargets() : null;
+             this.width = width;
+             this.height = height;
+             targets = new FocusCandidates(width, height, dpi, AMAP.equals(pkg));
+@@ -130,10 +149,30 @@
+             }
+             int count = node.getChildCount();
+             String role = String.valueOf(node.getClassName());
++            int oldDepth = routeDepth;
++            if (ucar != null && node.isVisibleToUser() && node.isEnabled()) {
++                String raw = node.getViewIdResourceName();
++                String id = raw == null ? "" : raw.substring(raw.lastIndexOf('/') + 1);
++                if (id.startsWith("hc_")) ids++;
++                if (id.equals("hc_result_search_list")) routeDepth = depth;
++                boolean row = routeDepth >= 0 && depth > routeDepth && depth <= routeDepth + 6;
++                if (box != null || !id.isEmpty()) {
++                    Rect r = new Rect();
++                    node.getBoundsInScreen(r);
++                    if (r.intersect(0,0,width,height) && r.width() >= minSize && r.height() >= minSize) {
++                        boolean blank = count == 0 && !node.isCheckable() && !node.isEditable()
++                                && !role.endsWith("Button") && !role.endsWith("ImageView")
++                                && android.text.TextUtils.isEmpty(node.getText())
++                                && android.text.TextUtils.isEmpty(node.getContentDescription());
++                        ucar.record(id, new FocusTarget(r.left,r.top,r.right,r.bottom), box!=null, blank, row);
++                    }
++                }
++            }
+             int start = box == null ? -1 : targets.begin(box, node.isCheckable()
+                     || "android.widget.Button".equals(role)
+                     || "android.widget.ImageButton".equals(role));
+             if (count > 0) visitChildren(node, count, depth);
++            routeDepth = oldDepth;
+             if (start >= 0 && !incomplete) {
+                 targets.finish(start, box);
+                 if (box.editor && node.isFocused() && targets.boxes.contains(box)) editor = box;
+--- a/src/com/mag/anyauto/Mirror.java
++++ b/src/com/mag/anyauto/Mirror.java
+@@ -189,6 +189,7 @@
+     private boolean pointerTold;      // this drive explained the pointer
+     private float px = -1, py = -1;   // the pointer in screen-surface pixels (-1: not placed yet)
+     private boolean pointerShown;
++    private String lastStepBox;
+     private SmartFocus focus = new SmartFocus(false);
+     private FocusMode pointerMode = FocusMode.FREE;
+     private boolean hadOutline, needsMove;
+@@ -758,6 +759,15 @@
+         FocusTarget target = focus.update(frame, virtualW, virtualH,
+                 Math.round((px - content.left) * contentScale), Math.round((py - content.top) * contentScale),
+                 dir == RIGHT ? 1 : dir == LEFT ? -1 : 0, dir == DOWN ? 1 : dir == UP ? -1 : 0);
++        if (launched != null && AmapFocusService.AMAP.equals(launched.getPackageName())) {
++            String pos = target.left + "," + target.top + "," + target.right + "," + target.bottom;
++            if (dir >= 0 || !pos.equals(lastStepBox)) {
++                String op = dir == UP ? "UP" : dir == DOWN ? "DOWN" : dir == LEFT ? "PREV" : dir == RIGHT ? "NEXT" : "SYNC";
++                Log.i("StepPhone", op + " n=" + frame.boxes.size() + " box=" + pos
++                        + " size=" + virtualW + "x" + virtualH + " pan=" + panning);
++                lastStepBox = pos;
++            }
++        }
+         px = content.left + target.x() / contentScale;
+         py = content.top + target.y() / contentScale;
+         Rect box = new Rect(content.left + Math.round(target.left / contentScale),
+--- a/src/com/mag/anyauto/Headless.java
++++ b/src/com/mag/anyauto/Headless.java
+@@ -161,6 +161,9 @@
+             for (int i = 1; i < w.length && i <= a.length; i++) a[i - 1] = Float.parseFloat(w[i]);
+             int argc = w.length - 1;
+             switch (w[0]) {
++                case "testPan":
++                    if (Mirror.carShowing() && m == Mirror.forTests()) m.panMode(a[0] == 1);
++                    break;
+                 case "scale":
+                 case "scalescroll": {
+                     int n = argc > 3 ? (int) a[3] : 1;
+--- a/res/xml/amap_focus.xml
++++ b/res/xml/amap_focus.xml
+@@ -3,5 +3,5 @@
+ <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+     android:description="@string/amap_focus_description"
+     android:accessibilityFeedbackType="feedbackGeneric"
+-    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
++    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews|flagReportViewIds"
+     android:canRetrieveWindowContent="true" />

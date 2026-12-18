@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.mag.anyauto">
+ <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES"/>
+ <uses-permission android:name="androidx.car.app.ACCESS_SURFACE"/>
+ <application android:icon="@mipmap/ic_launcher" android:debuggable="true" android:allowBackup="false" android:label="AnyAuto Rotary">
+  <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
+  <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="5"/>
+  <service android:name="com.mag.anyauto.RotaryCar" android:exported="true" android:label="AnyAuto Rotary" android:icon="@mipmap/ic_launcher">
+   <intent-filter>
+    <action android:name="androidx.car.app.CarAppService"/>
+    <category android:name="androidx.car.app.category.NAVIGATION"/>
+   </intent-filter>
+  </service>
+  <service android:name="com.mag.anyauto.RotaryEvents" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+   <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+   <meta-data android:name="android.accessibilityservice" android:resource="@xml/rotary"/>
+  </service>
+  <activity android:name="com.mag.anyauto.Control" android:exported="true">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+  </activity>
+ </application>
+</manifest>

@@ -1,0 +1,357 @@
+diff --git a/src/com/mag/anyauto/Mirror.java b/src/com/mag/anyauto/Mirror.java
+index 0538571..90d7ce1 100644
+--- a/src/com/mag/anyauto/Mirror.java
++++ b/src/com/mag/anyauto/Mirror.java
+@@ -349,7 +349,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     public void hold(boolean on) {
+         io.post(() -> {
+             hold = on;
+-            if (on) stopKnob();
++            if (on) { stopRepeat("hold"); stopKnob(); }
+             sync();
+         });
+     }
+@@ -490,7 +490,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         io.removeCallbacks(hidePointer);
+         endConfirmation();
+         io.removeCallbacks(refreshFocus);
+-        io.postDelayed(hidePointer, 1080);
++        showPointer(false);
+         main.post(listener::onMirrorChanged);
+         io.removeCallbacks(restorePan);
+         io.postDelayed(restorePan, 3200);
+@@ -510,6 +510,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+                 exitGuard = false;
+             }
+             if (on == panning) return;
++            if (on) stopRepeat("new pan");
+             if (on) cancelPhoneInput();
+             panning = on;
+             if (!on) stopKnob();
+@@ -661,11 +662,19 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         }
+         if (smartPointer) {
+             // A stale outline, a lost window or a disabled service must never become a raw tap.
+-            if (!focus.canTap(readFocus())) {
++            SmartFocus.Frame fresh = readFocus();
++            if (!focus.canTap(fresh)) {
+                 clearSelection();
+                 say(context.getString(R.string.no_control), false);
+                 return;
+             }
++            if (car && owner == this && carShowing == this && !panning && !panIdle && !panTouched
++                    && !stepping && !exitGuard && app != null && AmapFocusService.AMAP.equals(app.getPackageName())
++                    && fresh.splitX != StepOrder.SPATIAL && !fresh.phoneIme && !focus.selected().editor
++                    && fresh.inputAt(virtualW, virtualH, focus.selected().x(), focus.selected().y()) == null) {
++                repeatClick(fresh);
++                return;
++            }
+         } else if (pointerMode == FocusMode.AUTO && AmapFocusService.current() != null
+                 && !pointerMode.allowFallback(readFocus().status)) {
+             // The page may have acquired controls while the free pointer was moving.
+@@ -684,6 +693,10 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+
+     /** Shows or hides the pointer, placing it first: in the middle the first time, else where it was. */
+     private void showPointer(boolean on) {
++        if (repeat != null) {
++            if (!on) stopRepeat("hidden");
++            return;
++        }
+         if (idleTarget != null) {
+             if (on && confirmationValid(idleTarget)) return;
+             endConfirmation();
+@@ -726,6 +739,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     }
+
+     private void clearSelection() {
++        stopRepeat("selection");
+         stopKnob();
+         cancelPhoneInput();
+         if (idleTarget != null) showPointer(false);
+@@ -751,10 +765,90 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         return frame;
+     }
+
++    private volatile RepeatWindow repeat;
++    private final Runnable verifyRepeat = this::verifyRepeat;
++
++    public Runnable repeatAction() {
++        RepeatWindow expected = repeat;
++        if (expected == null) return null;
++        return () -> {
++            long pressed = SystemClock.elapsedRealtime();
++            io.post(() -> {
++                if (repeat != expected) return;
++                SmartFocus.Frame frame = readFocus();
++                if (!repeatValid(frame) || SystemClock.elapsedRealtime() - pressed > 350) {
++                    stopRepeat("expired press");
++                    return;
++                }
++                repeatClick(frame);
++            });
++        };
++    }
++
++    private boolean repeatValid(SmartFocus.Frame frame) {
++        return repeat != null && !panning && !exitGuard && !stepping && acceptTurn()
++                && focusMode() == pointerMode && repeat.valid(frame, SystemClock.elapsedRealtime());
++    }
++
++    private void verifyRepeat() {
++        if (repeat == null) return;
++        long left = repeat.remaining(SystemClock.elapsedRealtime());
++        if (left == 0) { stopRepeat("timeout"); return; }
++        if (!repeatValid(readFocus())) { stopRepeat("page changed"); return; }
++        io.postDelayed(verifyRepeat, Math.min(250, repeat.remaining(SystemClock.elapsedRealtime())));
++    }
++
++    private void stopRepeat(String reason) {
++        if (repeat == null) return;
++        repeat = null;
++        Log.i("AA.Repeat", "end " + reason);
++        io.removeCallbacks(verifyRepeat);
++        stopKnob();
++        showPointer(false);
++        main.post(listener::onMirrorChanged);
++    }
++
++    private void renewRepeat(SmartFocus.Frame live) {
++        repeat.renew(focus, live, SystemClock.elapsedRealtime());
++        io.removeCallbacks(refreshFocus);
++        io.removeCallbacks(hidePointer);
++        io.removeCallbacks(verifyRepeat);
++        io.postDelayed(verifyRepeat, 250);
++        checkKnob(live);
++    }
++
++    private void repeatClick(SmartFocus.Frame live) {
++        FocusTarget target = focus.selected();
++        if (target == null || !focus.canTap(live)) { stopRepeat("invalid"); return; }
++        if (target.editor || live.inputAt(virtualW, virtualH, target.x(), target.y()) != null) {
++            float x = px, y = py;
++            stopRepeat("editor");
++            tap(x, y);
++            return;
++        }
++        boolean start = repeat == null;
++        if (start) repeat = new RepeatWindow(focus, live, SystemClock.elapsedRealtime());
++        renewRepeat(live);
++        Log.i("AA.Repeat", (start ? "first " : "again ") + target.x() + "," + target.y());
++        compositor.cursorPressed();
++        touch.click(target.x(), target.y());
++        if (start) main.post(listener::onMirrorChanged);
++    }
++
++    private void repeatMove(int dir, SmartFocus.Frame live) {
++        if (!repeatValid(live)) { stopRepeat("stale move"); return; }
++        // When the native confirm action owns focus, DOWN belongs to the host's bottom bar.
++        if (dir == DOWN) { stopRepeat("down to host"); return; }
++        updateFocus(dir, live);
++        FocusTarget after = focus.selected();
++        renewRepeat(live);
++        Log.i("AA.Repeat", "move dir=" + dir + " to=" + after.x() + "," + after.y());
++    }
++
+     private KnobReader knob;
+
+     private boolean acceptTurn() {
+-        return car && carShowing == this && owner == this && screen != null && panning && !panIdle
++        return car && carShowing == this && owner == this && screen != null && (panning || repeat != null) && !panIdle
+                 && !panTouched && !hold && smartPointer && pointerShown && pushedOn && pushedTo != null
+                 && problem == null && displayId >= 0 && launched != null && launched.equals(app)
+                 && AmapFocusService.AMAP.equals(app.getPackageName()) && !io.hasCallbacks(pointerClick);
+@@ -776,10 +870,20 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         stopKnob();
+         knob = new KnobReader(displayId, pushedTo, (reader, turns) -> io.post(() -> {
+             if (knob != reader || !acceptTurn() || displayId != reader.display || reader.service != pushedTo) return;
++            if (turns.stream().anyMatch(t -> t.delta() == RotaryRows.FOCUS_LOST)) {
++                stopRepeat("host focus lost");
++                return;
++            }
+             SmartFocus.Frame live = readFocus();
+             if (live.status != SmartFocus.Status.READY || live.splitX == StepOrder.SPATIAL || !focus.canTap(live)) return;
+             for (RotaryRows.Sample turn : turns) {
+                 if (!acceptTurn() || SystemClock.elapsedRealtime()-turn.logged() > 500) break;
++                if (repeat != null) {
++                    int dir = turn.delta() >= 10 ? turn.delta() - 10 : turn.delta() > 0 ? RIGHT : LEFT;
++                    repeatMove(dir, live);
++                    continue;
++                }
++                if (turn.delta() >= 10) continue; // host delivers nudges via SurfaceCallback in pan
+                 cancelPhoneInput();
+                 panActive();
+                 FocusTarget before = focus.selected();
+@@ -908,8 +1012,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+                     updateFocus(dir, live);
+                     FocusTarget after = focus.selected();
+                     if (after != null) Log.i("AA.Exit", "down to=" + after.x() + "," + after.y());
+-                    if (ready && focus.canTap(live) && PanExit.atBottom(live.boxes, after)) {
+-                        Log.i("AA.Exit", after.sameBox(selected) ? "already at edge" : "early release");
++                    if (ready && focus.canTap(live) && PanExit.leave(live.boxes, selected, after)) {
++                        Log.i("AA.Exit", "second down");
+                         releaseToHost(after);
+                     }
+                     return;
+@@ -1235,6 +1339,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         if (newest == this) newest = null;
+         io.post(() -> {
+             io.removeCallbacks(restorePan);
++            io.removeCallbacks(verifyRepeat);
++            repeat = null;
+             stopKnob();
+             cancelPhoneInput();
+             touch.cancel();
+diff --git a/src/com/mag/anyauto/PanExit.java b/src/com/mag/anyauto/PanExit.java
+index 90e85cc..e735d80 100644
+--- a/src/com/mag/anyauto/PanExit.java
++++ b/src/com/mag/anyauto/PanExit.java
+@@ -4,6 +4,10 @@ import java.util.List;
+
+ /** One fresh DOWN on a control with no reachable neighbour below. */
+ final class PanExit {
++    static boolean leave(List<FocusTarget> boxes, FocusTarget before, FocusTarget after) {
++        return before != null && before.sameBox(after) && atBottom(boxes, before);
++    }
++
+     static boolean atBottom(List<FocusTarget> boxes, FocusTarget current) {
+         if (current == null || boxes.size() < 2) return false;
+         for (FocusTarget t : boxes) {
+diff --git a/src/com/mag/anyauto/RepeatWindow.java b/src/com/mag/anyauto/RepeatWindow.java
+new file mode 100644
+index 0000000..41fe7a8
+--- /dev/null
++++ b/src/com/mag/anyauto/RepeatWindow.java
+@@ -0,0 +1,25 @@
++package com.mag.anyauto;
++
++/** Debug only. Time is elapsedRealtime, not wall clock time. */
++final class RepeatWindow {
++    static final long IDLE = 3000;
++    private long deadline;
++    private SmartFocus.Confirmation confirmation;
++
++    RepeatWindow(SmartFocus focus, SmartFocus.Frame frame, long now) {
++        renew(focus, frame, now);
++    }
++
++    boolean valid(SmartFocus.Frame frame, long now) {
++        return now < deadline && confirmation != null && !frame.phoneIme
++                && frame.status == SmartFocus.Status.READY && frame.splitX != StepOrder.SPATIAL
++                && confirmation.valid(frame, now);
++    }
++
++    void renew(SmartFocus focus, SmartFocus.Frame frame, long now) {
++        confirmation = focus.hold(frame, now);
++        deadline = now + IDLE;
++    }
++
++    long remaining(long now) { return Math.max(0, deadline - now); }
++}
+diff --git a/src/com/mag/anyauto/RotaryProbe.java b/src/com/mag/anyauto/RotaryProbe.java
+index a530268..f0b7747 100644
+--- a/src/com/mag/anyauto/RotaryProbe.java
++++ b/src/com/mag/anyauto/RotaryProbe.java
+@@ -18,16 +18,21 @@ final class RotaryProbe {
+         watchdog.postDelayed(kill, 1500);
+         try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream()), 32768)) {
+             ArrayList<RotaryRows.Sample> rows = new ArrayList<>();
+-            boolean found = false;
++            boolean found = false, lost = false;
+             String line;
+             while ((line = in.readLine()) != null) {
+                 if (line.contains("Dumping logs for the PROJECTION process")) found = true;
+                 if (!found) continue;
+                 if (line.contains("[ASSISTANT] Dumping the last ")) break;
++                if (line.contains("CAR.PROJECTION.CAHI") && line.contains("TemplateNavigationService}")
++                        && line.contains(".onWindowFocusChanged, focus=")) {
++                    lost = line.contains("focus=false");
++                }
+                 RotaryRows.Sample r = RotaryRows.parse(line);
+                 if (r != null && r.logged() >= since && rows.size() < 500) rows.add(r);
+             }
+             if (!found) return null;
++            if (lost) return new long[]{0, RotaryRows.FOCUS_LOST, SystemClock.elapsedRealtime()};
+             long[] out = new long[3*rows.size()];
+             int i = 0;
+             for (RotaryRows.Sample r : rows) {
+diff --git a/src/com/mag/anyauto/RotaryRows.java b/src/com/mag/anyauto/RotaryRows.java
+index a801035..27ccc1d 100644
+--- a/src/com/mag/anyauto/RotaryRows.java
++++ b/src/com/mag/anyauto/RotaryRows.java
+@@ -7,10 +7,24 @@ import java.util.regex.Pattern;
+
+ /** Debug only. Calibrated on X9U, 160 dpi; rows are oldest first. */
+ final class RotaryRows {
++    static final int FOCUS_LOST = 14;
+     static final Pattern ROW = Pattern.compile(
+             "CarApp\\.H : Received interaction event: RotaryScroll\\(event=RotaryScrollEvent\\(verticalScrollPixels=(-?64(?:\\.0+)?),[^\\n]*?uptimeMillis=(\\d+),deviceId=0\\), timeMillis=(\\d+)\\)");
+     record Sample(long stamp, int delta, long logged) {}
++    static final Pattern DIRECTION = Pattern.compile(
++            "action=ACTION_DOWN, keyCode=KEYCODE_SYSTEM_NAVIGATION_(UP|DOWN|LEFT|RIGHT),.*?repeatCount=0, eventTime=(\\d+),.*?deviceId=0,.*?timeMillis=(\\d+)\\)");
+     static Sample parse(String line) {
++        if (line.contains("CarApp.H : Received interaction event: Key(")) {
++            Matcher key = DIRECTION.matcher(line);
++            if (!key.find()) return null;
++            int delta = switch (key.group(1)) {
++                case "UP" -> 10;
++                case "DOWN" -> 11;
++                case "LEFT" -> 12;
++                default -> 13;
++            };
++            return new Sample(Long.parseLong(key.group(2)), delta, Long.parseLong(key.group(3)));
++        }
+         if (!line.contains("RotaryScrollEvent(")) return null;
+         Matcher m = ROW.matcher(line);
+         if (!m.find()) return null;
+@@ -21,10 +35,17 @@ final class RotaryRows {
+     private List<Sample> last = List.of();
+     private int partial;
+     private Sample first;
++    private long lastKey = -1;
+     private final long start;
+     RotaryRows(long start) { this.start = start; }
+
+     List<Sample> accept(List<Sample> rows, long now) {
++        // This is a snapshot of the host state, not a key with a monotonic timestamp.
++        if (rows.size() == 1 && rows.get(0).delta == FOCUS_LOST) {
++            last = List.of();
++            partial = 0;
++            return rows;
++        }
+         var result = new ArrayList<Sample>();
+         int n = Math.min(rows.size(), last.size());
+         while (n > 0 && !last.subList(last.size()-n, last.size()).equals(rows.subList(0,n))) n--;
+@@ -37,6 +58,11 @@ final class RotaryRows {
+                 partial = 0;
+                 continue;
+             }
++            if (r.delta >= 10) {
++                if (r.stamp > lastKey) result.add(r);
++                lastKey = Math.max(lastKey, r.stamp);
++                continue;
++            }
+             if (partial == 0 || r.stamp != first.stamp || r.delta != first.delta) {
+                 partial = 0;
+                 first = r;
+diff --git a/src/com/mag/anyauto/car/MirrorScreen.java b/src/com/mag/anyauto/car/MirrorScreen.java
+index 5ab227d..01a221a 100644
+--- a/src/com/mag/anyauto/car/MirrorScreen.java
++++ b/src/com/mag/anyauto/car/MirrorScreen.java
+@@ -85,6 +85,17 @@ final class MirrorScreen extends Screen implements SurfaceCallback, Mirror.Nav {
+                     .setActionStrip(new ActionStrip.Builder().addAction(inactive).build())
+                     .build();
+         }
++        Runnable repeat = mirror.repeatAction();
++        if (repeat != null) {
++            Action again = new Action.Builder().setIcon(icon(R.drawable.ic_check))
++                    .setOnClickListener(repeat::run).build();
++            Action inactive = new Action.Builder().setIcon(icon(R.drawable.ic_nav_bar))
++                    .setEnabled(false).build();
++            Log.i("AA.Repeat", "show confirm");
++            return new NavigationTemplate.Builder()
++                    .setActionStrip(new ActionStrip.Builder().addAction(inactive).build())
++                    .setMapActionStrip(new ActionStrip.Builder().addAction(again).build()).build();
++        }
+         boolean buttons = Prefs.pointerButtons(getCarContext());
+         if (buttons && mirror.pointerButtons()) return pointerTemplate();
+         ActionStrip.Builder strip = new ActionStrip.Builder();

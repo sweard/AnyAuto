@@ -1,0 +1,188 @@
+diff --git a/res/drawable/ic_zoom_less.xml b/res/drawable/ic_zoom_less.xml
+new file mode 100644
+index 0000000..cfb95d7
+--- /dev/null
++++ b/res/drawable/ic_zoom_less.xml
+@@ -0,0 +1,4 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:pathData="M4,11H20V13H4Z" />
++</vector>
+diff --git a/res/drawable/ic_zoom_more.xml b/res/drawable/ic_zoom_more.xml
+new file mode 100644
+index 0000000..df9364c
+--- /dev/null
++++ b/res/drawable/ic_zoom_more.xml
+@@ -0,0 +1,4 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:pathData="M4,11H11V4H13V11H20V13H13V20H11V13H4Z" />
++</vector>
+diff --git a/src/com/mag/anyauto/AmapFocusService.java b/src/com/mag/anyauto/AmapFocusService.java
+index 80955f9..688255c 100644
+--- a/src/com/mag/anyauto/AmapFocusService.java
++++ b/src/com/mag/anyauto/AmapFocusService.java
+@@ -86,7 +86,10 @@ public final class AmapFocusService extends AccessibilityService {
+             if (phone != null) for (AccessibilityWindowInfo window : phone) {
+                 if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) ime = true;
+             }
+-            return new Frame(w.getId(), boxes, ime, scan.editor, splitX);
++            UcarTargets u = scan.ucar;
++            if (u == null || u.duplicateZoom || scan.protectedContent)
++                return new Frame(w.getId(), boxes, ime, scan.editor, splitX);
++            return new Frame(w.getId(), boxes, ime, scan.editor, splitX, u.larger, u.smaller);
+         }
+         return new Frame(Status.MISSING);
+     }
+@@ -146,6 +149,8 @@ public final class AmapFocusService extends AccessibilityService {
+                                 && !role.endsWith("ImageView") && TextUtils.isEmpty(node.getText())
+                                 && TextUtils.isEmpty(node.getContentDescription());
+                         boolean row = routeDepth >= 0 && depth > routeDepth && depth <= routeDepth + 6;
++                        if (id.startsWith("hc_common_scale_") && id.endsWith("_btn"))
++                            android.util.Log.d("AA.Zoom", "id=" + id + " active=" + (box != null));
+                         ucar.record(id, bounds, box != null, blank, row);
+                     }
+                 }
+diff --git a/src/com/mag/anyauto/Mirror.java b/src/com/mag/anyauto/Mirror.java
+index 0538571..ac39aca 100644
+--- a/src/com/mag/anyauto/Mirror.java
++++ b/src/com/mag/anyauto/Mirror.java
+@@ -751,6 +751,38 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         return frame;
+     }
+
++    public boolean showZoom() {
++        ComponentName c = launched;
++        return car && c != null && AmapFocusService.AMAP.equals(c.getPackageName())
++                && AmapFocusService.current() != null && problem == null;
++    }
++
++    public void zoomStep(boolean larger) {
++        long start = SystemClock.elapsedRealtime();
++        ComponentName expected = launched;
++        Log.i("AA.Zoom", "native " + (larger ? "+" : "-"));
++        io.post(() -> {
++            if (!showZoom() || expected != launched || panning || stepping || suspendPan
++                    || hold || carShowing != this || io.hasCallbacks(pointerClick)) {
++                Log.i("AA.Zoom", "skip inactive");
++                return;
++            }
++            SmartFocus.Frame f = readFocus();
++            FocusTarget t = larger ? f.larger : f.smaller;
++            if (f.status != SmartFocus.Status.READY || f.phoneIme || t == null || t.editor
++                    || !f.boxes.stream().anyMatch(t::sameBox)
++                    || f.boxes.stream().anyMatch(b -> !b.sameBox(t) && b.contains(t.x(), t.y()))
++                    || SystemClock.elapsedRealtime() - start > 350 || carShowing != this
++                    || !showZoom() || expected != launched) {
++                Log.i("AA.Zoom", "skip target " + f.status);
++                return;
++            }
++            clearSelection();
++            Log.i("AA.Zoom", "dispatch " + (larger ? "+" : "-") + " at " + t.x() + "," + t.y());
++            touch.click(t.x(), t.y());
++        });
++    }
++
+     private KnobReader knob;
+
+     private boolean acceptTurn() {
+@@ -1716,6 +1748,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+                     return;
+                 }
+                 launched = app;
++                if (car) main.post(listener::onMirrorChanged);
+                 Log.i(TAG, "opened " + app.flattenToShortString() + " on display " + displayId);
+                 compositor.nav(navBar, navSkip, navRight, true);
+             }
+diff --git a/src/com/mag/anyauto/SmartFocus.java b/src/com/mag/anyauto/SmartFocus.java
+index f26a93e..6107dec 100644
+--- a/src/com/mag/anyauto/SmartFocus.java
++++ b/src/com/mag/anyauto/SmartFocus.java
+@@ -15,6 +15,7 @@ final class SmartFocus {
+         final boolean phoneIme;
+         final FocusTarget focusedEditor;
+         final int splitX;
++        final FocusTarget larger, smaller;
+
+         Frame(int window, List<FocusTarget> boxes) {
+             this(window, boxes, false, null);
+@@ -25,6 +26,13 @@ final class SmartFocus {
+         }
+
+         Frame(int window, List<FocusTarget> boxes, boolean phoneIme, FocusTarget focusedEditor, int splitX) {
++            this(window, boxes, phoneIme, focusedEditor, splitX, null, null);
++        }
++
++        Frame(int window, List<FocusTarget> boxes, boolean phoneIme, FocusTarget focusedEditor,
++                int splitX, FocusTarget larger, FocusTarget smaller) {
++            this.larger = larger;
++            this.smaller = smaller;
+             this.window = window;
+             this.boxes = boxes;
+             this.phoneIme = phoneIme;
+@@ -34,6 +42,7 @@ final class SmartFocus {
+         }
+
+         Frame(Status status) {
++            larger = smaller = null;
+             this.status = status;
+             window = -1;
+             boxes = Collections.emptyList();
+diff --git a/src/com/mag/anyauto/UcarTargets.java b/src/com/mag/anyauto/UcarTargets.java
+index 7aa7dae..d083c12 100644
+--- a/src/com/mag/anyauto/UcarTargets.java
++++ b/src/com/mag/anyauto/UcarTargets.java
+@@ -10,6 +10,8 @@ final class UcarTargets {
+     private final List<FocusTarget> empty = new ArrayList<>();
+     private final List<FocusTarget> routeRows = new ArrayList<>();
+     private boolean recognized;
++    FocusTarget larger, smaller;
++    boolean duplicateZoom;
+
+     void record(String id, FocusTarget b, boolean actionable, boolean blank, boolean row) {
+         if (row && actionable) routeRows.add(b);
+@@ -22,7 +24,19 @@ final class UcarTargets {
+             case "hc_result_search_list": routeList = b; break;
+             case "hc_result_back_btn": routeBack = b; break;
+             case "hc_result_navi_btn": routeStart = b; break;
+-            case "hc_common_scale_large_btn": zoom = b; break;
++            case "hc_common_scale_large_btn":
++                zoom = b;
++                if (actionable) {
++                    duplicateZoom |= larger != null;
++                    larger = b;
++                }
++                break;
++            case "hc_common_scale_small_btn":
++                if (actionable) {
++                    duplicateZoom |= smaller != null;
++                    smaller = b;
++                }
++                break;
+             case "hc_search_history_list": history = b; break;
+             case "hc_search_go_home_btn": shortcuts = b; break;
+             case "hc_navi_exit_navi_btn": if (actionable) close = b; break;
+diff --git a/src/com/mag/anyauto/car/MirrorScreen.java b/src/com/mag/anyauto/car/MirrorScreen.java
+index 5ab227d..617e9f3 100644
+--- a/src/com/mag/anyauto/car/MirrorScreen.java
++++ b/src/com/mag/anyauto/car/MirrorScreen.java
+@@ -107,9 +107,18 @@ final class MirrorScreen extends Screen implements SurfaceCallback, Mirror.Nav {
+         strip.addAction(new Action.Builder().setIcon(icon(R.drawable.ic_nav_bar))
+                 .setOnClickListener(mirror::toggleNav)
+                 .build());
++        ActionStrip.Builder map = new ActionStrip.Builder();
++        boolean zoom = mirror.showZoom() && confirm == null;
++        Log.i("AA.Zoom", "template buttons=" + zoom);
++        if (zoom) {
++            map.addAction(new Action.Builder().setIcon(icon(R.drawable.ic_zoom_more))
++                    .setOnClickListener(() -> mirror.zoomStep(true)).build());
++            map.addAction(new Action.Builder().setIcon(icon(R.drawable.ic_zoom_less))
++                    .setOnClickListener(() -> mirror.zoomStep(false)).build());
++        }
+         NavigationTemplate.Builder b = new NavigationTemplate.Builder()
+                 .setActionStrip(strip.build())
+-                .setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN).build())
++                .setMapActionStrip(map.addAction(Action.PAN).build())
+                 .setPanModeListener(on -> {
+                     Log.d(TAG, "pan mode " + on);
+                     mirror.panMode(on);

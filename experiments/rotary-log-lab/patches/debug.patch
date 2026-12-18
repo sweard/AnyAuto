@@ -1,0 +1,185 @@
+diff --git a/src/com/mag/anyauto/Mirror.java b/src/com/mag/anyauto/Mirror.java
+index 0538571..5d8efc9 100644
+--- a/src/com/mag/anyauto/Mirror.java
++++ b/src/com/mag/anyauto/Mirror.java
+@@ -330,7 +330,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+             older(screenId);
+             screenId = null;
+             // the template is gone, and pan mode with it: no tap at the pointer
+-            mightStillPan = false;
+             panning = false;
+             io.removeCallbacks(pointerClick);
+             io.removeCallbacks(panIdleNow);
+@@ -382,7 +381,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+
+     public void click(float x, float y) {
+         io.post(() -> {
+-            if (exitGuard) { Log.i("AA.Exit", "ignore surface click"); return; }
+             // a touch screen as well (some cars have both): its taps aren't the end of pan mode
+             if (panning) { panTouched = true; stopKnob(); }
+             tap(x, y);
+@@ -391,8 +389,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+
+     /** A tap at a point of the screen surface: the navigation bar's, or the app's (worker thread). */
+     private void tap(float x, float y) {
+-        Log.i("AA.Exit", "tap guard=" + exitGuard);
+-        if (exitGuard) return;
+         clearSelection();
+         if (navBar.contains((int) x, (int) y)) navTap(Compositor.navButton(navBar, navSkip, dpi, y));
+         else if (content.contains((int) x, (int) y)) {
+@@ -467,35 +463,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         }, phoneInput, pass == 0 ? 250 : 350);
+     }
+
+-    // Debug only. The host may keep the pan overlay even when the PAN action is removed.
+-    private boolean mightStillPan;
+-    private volatile boolean suspendPan;
+-    private boolean exitGuard;
+-    public boolean suspendPan() { return suspendPan; }
+-
+-    private final Runnable restorePan = this::restoreAction;
+-    private void restoreAction() {
+-        suspendPan = false;
+-        Log.i("AA.Exit", "restore PAN, guard until fresh enter");
+-        main.post(listener::onMirrorChanged);
+-    }
+-
+-    private void releaseToHost(FocusTarget t) {
+-        Log.i("AA.Exit", "edge x=" + t.x() + " y=" + t.y() + " cancel click");
+-        mightStillPan = exitGuard = suspendPan = true;
+-        panning = false;
+-        stopKnob();
+-        io.removeCallbacks(pointerClick);
+-        io.removeCallbacks(panIdleNow);
+-        io.removeCallbacks(hidePointer);
+-        endConfirmation();
+-        io.removeCallbacks(refreshFocus);
+-        io.postDelayed(hidePointer, 1080);
+-        main.post(listener::onMirrorChanged);
+-        io.removeCallbacks(restorePan);
+-        io.postDelayed(restorePan, 3200);
+-    }
+-
+     /**
+      * Android Auto's pan mode came on or went off (main thread). Only cars without a touch screen
+      * show the pan button, so this is the knob's or touchpad's way in: on, the pointer shows; off,
+@@ -503,12 +470,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+      */
+     public void panMode(boolean on) {
+         io.post(() -> {
+-            if (exitGuard) {
+-                Log.i("AA.Exit", "host pan=" + on + " suspended=" + suspendPan);
+-                mightStillPan = false;
+-                if (!on || suspendPan) return;
+-                exitGuard = false;
+-            }
+             if (on == panning) return;
+             if (on) cancelPhoneInput();
+             panning = on;
+@@ -900,20 +861,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         if (nudge) {
+             int dir = dx > 0 ? RIGHT : dx < 0 ? LEFT : dy > 0 ? DOWN : UP;
+             if (smartPointer) {
+-                if (dir == DOWN && acceptTurn()) {
+-                    SmartFocus.Frame live = readFocus();
+-                    FocusTarget selected = focus.selected();
+-                    boolean ready = live.status == SmartFocus.Status.READY && live.splitX != StepOrder.SPATIAL
+-                            && !live.phoneIme && focus.canTap(live);
+-                    updateFocus(dir, live);
+-                    FocusTarget after = focus.selected();
+-                    if (after != null) Log.i("AA.Exit", "down to=" + after.x() + "," + after.y());
+-                    if (ready && focus.canTap(live) && PanExit.atBottom(live.boxes, after)) {
+-                        Log.i("AA.Exit", after.sameBox(selected) ? "already at edge" : "early release");
+-                        releaseToHost(after);
+-                    }
+-                    return;
+-                }
+                 updateFocus(dir);
+                 return;
+             }
+@@ -1088,28 +1035,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     public void scroll(float dx, float dy) {
+         io.post(() -> {
+             cancelPhoneInput();
+-            if (exitGuard) {
+-                // A fresh directional event after restoration means the host still routes PAN
+-                // input here. Never turn a trailing gesture or an exit callback into a tap.
+-                if (suspendPan || !mightStillPan || (dx == 0) == (dy == 0)
+-                        || Math.max(Math.abs(dx), Math.abs(dy)) < NUDGE_MIN_DP * dpi / 160f
+-                        || !car || owner != this || carShowing != this || screen == null || hold
+-                        || app == null || !app.equals(launched) || !AmapFocusService.AMAP.equals(app.getPackageName())
+-                        || !focusMode().useFocus(AmapFocusService.current() != null)) return;
+-                SmartFocus.Frame f = readFocus();
+-                if (f.status != SmartFocus.Status.READY || f.phoneIme || f.splitX == StepOrder.SPATIAL) return;
+-                Log.i("AA.Exit", "resume on fresh nudge");
+-                exitGuard = mightStillPan = panTouched = false;
+-                panning = true;
+-                panActive();
+-                showPointer(true);
+-                if (!smartPointer || !acceptTurn()) {
+-                    panning = false;
+-                    exitGuard = mightStillPan = true;
+-                    showPointer(false);
+-                    return;
+-                }
+-            }
+             if (panning) movePointer(dx, dy);
+             else touch.scroll(dx * contentScale, dy * contentScale);
+         });
+@@ -1118,7 +1043,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     public void fling(float vx, float vy) {
+         io.post(() -> {
+             cancelPhoneInput();
+-            if (!exitGuard && !panning) touch.fling(vx * contentScale, vy * contentScale);
++            if (!panning) touch.fling(vx * contentScale, vy * contentScale);
+         });
+     }
+
+@@ -1234,7 +1159,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         if (carShowing == this) setCarShowing(null);
+         if (newest == this) newest = null;
+         io.post(() -> {
+-            io.removeCallbacks(restorePan);
+             stopKnob();
+             cancelPhoneInput();
+             touch.cancel();
+diff --git a/src/com/mag/anyauto/PanExit.java b/src/com/mag/anyauto/PanExit.java
+deleted file mode 100644
+index 90e85cc..0000000
+--- a/src/com/mag/anyauto/PanExit.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package com.mag.anyauto;
+-
+-import java.util.List;
+-
+-/** One fresh DOWN on a control with no reachable neighbour below. */
+-final class PanExit {
+-    static boolean atBottom(List<FocusTarget> boxes, FocusTarget current) {
+-        if (current == null || boxes.size() < 2) return false;
+-        for (FocusTarget t : boxes) {
+-            if (t.sameBox(current))
+-                return FocusTarget.next(boxes, t.x(), t.y(), 0, 1) == null;
+-        }
+-        return false;
+-    }
+-}
+diff --git a/src/com/mag/anyauto/car/MirrorScreen.java b/src/com/mag/anyauto/car/MirrorScreen.java
+index 5ab227d..c613b1c 100644
+--- a/src/com/mag/anyauto/car/MirrorScreen.java
++++ b/src/com/mag/anyauto/car/MirrorScreen.java
+@@ -77,14 +77,6 @@ final class MirrorScreen extends Screen implements SurfaceCallback, Mirror.Nav {
+     @NonNull
+     @Override
+     public Template onGetTemplate() {
+-        if (mirror.suspendPan()) {
+-            Log.i("AA.Exit", "template without PAN; one disabled action");
+-            Action inactive = new Action.Builder().setIcon(icon(R.drawable.ic_nav_bar))
+-                    .setEnabled(false).build();
+-            return new NavigationTemplate.Builder()
+-                    .setActionStrip(new ActionStrip.Builder().addAction(inactive).build())
+-                    .build();
+-        }
+         boolean buttons = Prefs.pointerButtons(getCarContext());
+         if (buttons && mirror.pointerButtons()) return pointerTemplate();
+         ActionStrip.Builder strip = new ActionStrip.Builder();

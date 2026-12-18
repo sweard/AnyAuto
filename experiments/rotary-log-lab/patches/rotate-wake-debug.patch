@@ -1,0 +1,279 @@
+diff --git a/src/com/mag/anyauto/DisplayService.java b/src/com/mag/anyauto/DisplayService.java
+index 1677eab..34b90a5 100644
+--- a/src/com/mag/anyauto/DisplayService.java
++++ b/src/com/mag/anyauto/DisplayService.java
+@@ -148,14 +148,14 @@ public final class DisplayService extends IDisplayService.Stub {
+     }
+
+     @Override
+-    public long[] rotarySnapshot(int expectedDisplay, long since) {
++    public long[] rotarySnapshot(int expectedDisplay, long since, boolean verifyHost) {
+         if (!carOn || expectedDisplay < 0 || displayId != expectedDisplay) return null;
+         int uid = Binder.getCallingUid();
+         long identity = Binder.clearCallingIdentity();
+         try {
+             ComponentName own = new ComponentName("com.zole.anyauto.debug", AmapFocusService.class.getName());
+             if (context.getPackageManager().getServiceInfo(own, 0).applicationInfo.uid != uid) return null;
+-            long[] out = RotaryProbe.snapshot(Math.max(since, SystemClock.elapsedRealtime() - 3500));
++            long[] out = RotaryProbe.snapshot(Math.max(since, SystemClock.elapsedRealtime() - 3500), verifyHost);
+             if (out == null || out.length > 0 && out[out.length-1] > SystemClock.elapsedRealtime()-170)
+                 Log.i("AA.Turn", "Shizuku uid=" + Process.myUid() + " rows=" + (out == null ? -1 : out.length/3));
+             return out;
+diff --git a/src/com/mag/anyauto/IDisplayService.aidl b/src/com/mag/anyauto/IDisplayService.aidl
+index a5edb5d..6a9c9d7 100644
+--- a/src/com/mag/anyauto/IDisplayService.aidl
++++ b/src/com/mag/anyauto/IDisplayService.aidl
+@@ -94,7 +94,7 @@ interface IDisplayService {
+
+     // Refocus only the phone's current visible task for an Amap phone-keyboard request.
+     boolean focusPhone(int expectedDisplay) = 20;
+-    long[] rotarySnapshot(int expectedDisplay, long since) = 21;
++    long[] rotarySnapshot(int expectedDisplay, long since, boolean verifyHost) = 21;
+     boolean backFromPan(int expectedDisplay) = 22;
+     int railDirection(int expectedDisplay) = 23;
+     boolean watchNudges(int expectedDisplay, INudge target, boolean start) = 24;
+diff --git a/src/com/mag/anyauto/INudge.aidl b/src/com/mag/anyauto/INudge.aidl
+index 4bdde0c..f38d58f 100644
+--- a/src/com/mag/anyauto/INudge.aidl
++++ b/src/com/mag/anyauto/INudge.aidl
+@@ -1,4 +1,5 @@
+ package com.mag.anyauto;
+ oneway interface INudge {
++    void rotationHint(long observed);
+     void direction(int dir, long logged);
+ }
+diff --git a/src/com/mag/anyauto/IdleSignal.java b/src/com/mag/anyauto/IdleSignal.java
+index c00c4e6..902cb56 100644
+--- a/src/com/mag/anyauto/IdleSignal.java
++++ b/src/com/mag/anyauto/IdleSignal.java
+@@ -31,13 +31,22 @@ final class IdleSignal extends Thread implements IBinder.DeathRecipient {
+         try {
+             target.asBinder().linkToDeath(this,0);
+             linked = true;
+-            long armed = SystemClock.elapsedRealtime(), last = -1;
++            long armed = SystemClock.elapsedRealtime(), last = -1, hint = -1;
+             stream = new ProcessBuilder("/system/bin/logcat","-b","main","--uid="+uid,
+-                    "-T","1","-v","raw","-s","CAR.CAM:I").start();
++                    "-T","1","-v","raw","-s","CAR.CAM:I","AccessibilityDelegate:W").start();
+             Log.i("AA.Wake","armed");
+             try (var in = new BufferedReader(new InputStreamReader(stream.getInputStream()))) {
+                 String line;
+                 while (!cancelled && (line=in.readLine()) != null) {
++                    // The warning is not an input event. Never derive a direction or a click from it.
++                    if (line.startsWith("Drawing order is not available")) {
++                        long at = SystemClock.elapsedRealtime();
++                        if (at - hint >= 80) {
++                            hint = at;
++                            target.rotationHint(at);
++                        }
++                        continue;
++                    }
+                     var m = KEY.matcher(line);
+                     if (!m.find()) continue;
+                     int dir = Integer.parseInt(m.group(1)) - 19;
+diff --git a/src/com/mag/anyauto/KnobReader.java b/src/com/mag/anyauto/KnobReader.java
+index 4ebba5e..0af97e0 100644
+--- a/src/com/mag/anyauto/KnobReader.java
++++ b/src/com/mag/anyauto/KnobReader.java
+@@ -10,18 +10,37 @@ final class KnobReader extends Thread {
+     final int display;
+     final IDisplayService service;
+     private final Handler handler;
+-    private final long start = SystemClock.elapsedRealtime();
++    private final long start;
++    private final boolean fromIdle;
+     private volatile boolean stopped;
+-    KnobReader(int display, IDisplayService service, Handler handler) {
++    KnobReader(int display, IDisplayService service, long observed, Handler handler) {
+         super("AA-rotary");
+         this.display = display;
+         this.service = service;
+         this.handler = handler;
++        fromIdle = observed > 0;
++        activity = SystemClock.elapsedRealtime();
++        start = fromIdle ? observed - 180 : activity;
++    }
++    private volatile long activity;
++    private long hint;
++    // Close the race between the last slow poll and the 20 s cutoff.
++    boolean hint(long at) {
++        synchronized (signal) {
++            if (stopped || !isAlive()) return false;
++            hint = at;
++            signal.notifyAll();
++            return true;
++        }
+     }
+-    private volatile long activity = start;
+     private final Object signal = new Object();
++    // A verified nudge can race the one-off rotation check. Keep the reader
++    // active even when the host snapshot only contained the direction key.
++    private boolean nudged;
++    boolean running() { return isAlive() && !stopped; }
+     void wake() {
+         synchronized (signal) {
++            nudged = true;
+             activity = SystemClock.elapsedRealtime();
+             signal.notifyAll();
+         }
+@@ -34,16 +53,31 @@ final class KnobReader extends Thread {
+         Log.i("AA.Turn", "start display=" + display);
+         try {
+             while (!stopped) {
+-                if (SystemClock.elapsedRealtime() - activity >= 20_000L) {
+-                    Log.i("AA.Turn", "idle cutoff");
+-                    break;
++                boolean verify = fromIdle && count == 0;
++                synchronized (signal) {
++                    if (SystemClock.elapsedRealtime() - activity >= 20_000L) {
++                        if (hint == 0) {
++                            stopped = true;
++                            Log.i("AA.Turn", "idle cutoff");
++                            break;
++                        }
++                        nudged = false;
++                        verify = true;
++                    }
++                    hint = 0;
+                 }
++                if (verify) sleep(30);
+                 long before = SystemClock.elapsedRealtime();
+-                long[] data = service.rotarySnapshot(display, start);
++                long[] data = service.rotarySnapshot(display, start, verify);
+                 long now = SystemClock.elapsedRealtime();
+                 total += now-before;
+                 count++;
+                 if (stopped) break;
++                if (verify && data == null) {
++                    stopped = true;
++                    Log.i("AA.Wake","rotation ignored, no active page");
++                    break;
++                }
+                 if (data == null) {
+                     if (++failed >= 3) break;
+                     sleep(400);
+@@ -54,6 +88,18 @@ final class KnobReader extends Thread {
+                 for (int i=0; i+2<data.length; i+=3)
+                     rows.add(new RotaryRows.Sample(data[i], (int)data[i+1], data[i+2]));
+                 var turns = filter.accept(rows, now);
++                if (verify) {
++                    turns.removeIf(t -> Math.abs(t.delta()) != 1);
++                    Log.i("AA.Wake","verified turns=" + turns.size());
++                    if (turns.isEmpty()) {
++                        synchronized (signal) {
++                            if (nudged) continue;
++                            if (hint == 0) { stopped = true; break; }
++                            activity = 0;
++                        }
++                        continue;
++                    }
++                }
+                 if (!turns.isEmpty() && !stopped) handler.turn(this, turns);
+                 if (turns.size() == 1 && turns.get(0).delta() == RotaryRows.FOCUS_LOST) break;
+                 synchronized (signal) {
+@@ -63,7 +109,7 @@ final class KnobReader extends Thread {
+                     if (count == 1 || count % 10 == 0 || !turns.isEmpty())
+                         Log.i("AA.Turn","poll=" + count + " avg=" + total/count + " wait=" + period
+                                 + " events=" + turns.size());
+-                    if (!stopped) signal.wait(period);
++                    if (!stopped && hint == 0) signal.wait(period);
+                 }
+             }
+         } catch (InterruptedException done) {
+diff --git a/src/com/mag/anyauto/Mirror.java b/src/com/mag/anyauto/Mirror.java
+index 8a7d705..a6542d6 100644
+--- a/src/com/mag/anyauto/Mirror.java
++++ b/src/com/mag/anyauto/Mirror.java
+@@ -854,14 +854,25 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         final IDisplayService service = pushedTo;
+         final int display = displayId;
+         final NudgePairs pairs = new NudgePairs();
+-        @Override public void direction(int dir, long logged) {
+-            io.postDelayed(() -> {
+-                if (watch != this || display != displayId || pushedTo != service || !panning
+-                        || dir < UP || dir > RIGHT || !car || owner != Mirror.this || carShowing != Mirror.this
++        private boolean current(long logged) {
++                return !(watch != this || display != displayId || pushedTo != service || !panning
++                        || !car || owner != Mirror.this || carShowing != Mirror.this
+                         || screen == null || panTouched || hold || stepping || exitGuard || backingOut || problem != null
+                         || !pushedOn || app == null || !app.equals(launched) || !AmapFocusService.AMAP.equals(app.getPackageName())
+                         || !focusMode().useFocus(AmapFocusService.current() != null)
+-                        || io.hasCallbacks(pointerClick) || SystemClock.elapsedRealtime()-logged > 500) return;
++                        || io.hasCallbacks(pointerClick) || SystemClock.elapsedRealtime()-logged > 500);
++        }
++        @Override public void rotationHint(long at) {
++            io.post(() -> {
++                if (!panIdle || !current(at)) return;
++                if (knob != null && knob.hint(at)) return;
++                Log.i("AA.Wake","checking rotation hint");
++                startKnob(at);
++            });
++        }
++        @Override public void direction(int dir, long logged) {
++            io.postDelayed(() -> {
++                if (dir < UP || dir > RIGHT || !current(logged)) return;
+                 if (!pairs.take(dir,logged,false)) { Log.i("AA.Wake","native already applied"); return; }
+                 SmartFocus.Frame f = readFocus();
+                 if (f.status != SmartFocus.Status.READY || f.phoneIme || f.splitX == StepOrder.SPATIAL) return;
+@@ -921,10 +932,27 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+             stopKnob();
+             return;
+         }
+-        if (knob != null && knob.isAlive() && knob.display == displayId && knob.service == pushedTo) return;
++        if (knob != null && knob.running() && knob.display == displayId && knob.service == pushedTo) return;
++        startKnob(0);
++    }
++
++    private void startKnob(long at) {
+         stopKnob();
+-        knob = new KnobReader(displayId, pushedTo, (reader, turns) -> io.post(() -> {
+-            if (knob != reader || !acceptTurn() || displayId != reader.display || reader.service != pushedTo) return;
++        Wake source = watch;
++        knob = new KnobReader(displayId, pushedTo, at, (reader, turns) -> io.post(() -> {
++            if (knob != reader || displayId != reader.display || reader.service != pushedTo) return;
++            if (panIdle && at > 0 && turns.stream().anyMatch(t -> Math.abs(t.delta()) == 1)) {
++                long logged = turns.get(0).logged();
++                if (source == null || !source.current(logged)) { stopKnob(); return; }
++                SmartFocus.Frame frame = readFocus();
++                if (frame.status != SmartFocus.Status.READY || frame.phoneIme || frame.splitX == StepOrder.SPATIAL) {
++                    stopKnob();
++                    return;
++                }
++                Log.i("AA.Wake","rotation resume dt=" + (SystemClock.elapsedRealtime()-logged));
++                panActive();
++            }
++            if (!acceptTurn()) return;
+             if (turns.stream().anyMatch(t -> t.delta() == RotaryRows.FOCUS_LOST)) {
+                 if (panning) {
+                     armWake();
+@@ -960,10 +988,12 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+                         + " to=" + after.x() + "," + after.y() + " dt=" + (SystemClock.elapsedRealtime()-turn.logged()));
+             }
+         }));
+-        rail = DOWN;
+         KnobReader session = knob;
+         knob.start();
+-        new Thread(() -> readRail(session), "AA-rail").start();
++        if (at == 0) {
++            rail = DOWN;
++            new Thread(() -> readRail(session), "AA-rail").start();
++        }
+     }
+
+     private void refreshFocus() {
+@@ -1734,7 +1764,14 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+             touch.area(vw, vh, vd, null);
+         }
+         sync();
+-        if (px >= 0) showPointer(pointerShown); // still inside the app and the bar
++        // Restoring the host controls may refresh insets while an idle turn is
++        // being checked. A redundant hide must not cancel that check. A real
++        // size change already tears down the watcher in clearSelection().
++        if (px >= 0 && panIdle && panning && !pointerShown && watch != null && idleTarget == null) {
++            if (knob != null && knob.running()) Log.i("AA.Wake","kept pending check during insets refresh");
++            return;
++        }
++        if (px >= 0) showPointer(pointerShown);
+     }
+
+     /**

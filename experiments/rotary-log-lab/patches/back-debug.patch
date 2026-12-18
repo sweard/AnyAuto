@@ -1,0 +1,228 @@
+diff --git a/src/com/mag/anyauto/AmapFocusService.java b/src/com/mag/anyauto/AmapFocusService.java
+index 80955f9..3d144c0 100644
+--- a/src/com/mag/anyauto/AmapFocusService.java
++++ b/src/com/mag/anyauto/AmapFocusService.java
+@@ -86,7 +86,7 @@ public final class AmapFocusService extends AccessibilityService {
+             if (phone != null) for (AccessibilityWindowInfo window : phone) {
+                 if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) ime = true;
+             }
+-            return new Frame(w.getId(), boxes, ime, scan.editor, splitX);
++            return new Frame(w.getId(), boxes, ime, scan.editor, splitX, scan.ucar != null && scan.ucar.rootPage());
+         }
+         return new Frame(Status.MISSING);
+     }
+diff --git a/src/com/mag/anyauto/DisplayService.java b/src/com/mag/anyauto/DisplayService.java
+index ca8ae06..acdb140 100644
+--- a/src/com/mag/anyauto/DisplayService.java
++++ b/src/com/mag/anyauto/DisplayService.java
+@@ -860,6 +860,51 @@ public final class DisplayService extends IDisplayService.Stub {
+         return display == null ? -1 : ownGroup ? 0 : 1;
+     }
+
++    // Temporary DHU test only. Never accept a target screen or coordinates from the client.
++    @Override
++    public boolean backFromPan(int expectedDisplay) {
++        if (expectedDisplay <= 0 || !carOn || displayId != expectedDisplay) return false;
++        int uid = Binder.getCallingUid();
++        long token = Binder.clearCallingIdentity();
++        try {
++            String aa = "com.google.android.projection.gearhead";
++            if (context.getPackageManager().getApplicationInfo("com.zole.anyauto.debug", 0).uid != uid) return false;
++            int owner = context.getPackageManager().getApplicationInfo(aa, 0).uid;
++            int id = -1;
++            String name = aa + "/kkd";
++            String prefix = "mBaseDisplayInfo=DisplayInfo{\"" + name + "\", displayId ";
++            java.lang.Process child = new ProcessBuilder("/system/bin/dumpsys", "-t", "1", "display").start();
++            try (BufferedReader out = new BufferedReader(new InputStreamReader(child.getInputStream()))) {
++                String line;
++                while ((line = out.readLine()) != null) {
++                    line = line.trim();
++                    if (!line.startsWith(prefix)) continue;
++                    if (id != -1 || !line.contains("uniqueId \"virtual:" + aa + "," + owner + "," + name + ",")
++                            || !line.contains("rotation 0, state ON") || !line.contains("real 800 x 400,")
++                            || !line.contains("density 160 ") || !line.contains("FLAG_PRIVATE")) return false;
++                    id = Integer.parseInt(line.substring(prefix.length(), line.indexOf(',', prefix.length())));
++                }
++            } finally { child.destroy(); }
++            Log.i("AA.Back", "host display=" + id);
++            if (id <= 0 || id == expectedDisplay || !carOn || displayId != expectedDisplay) return false;
++            long[] focused = RotaryProbe.snapshot(SystemClock.elapsedRealtime() - 350);
++            if (focused == null || focused.length == 3 && focused[1] == RotaryRows.FOCUS_LOST) return false;
++            long now = SystemClock.uptimeMillis();
++            for (int a : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
++                MotionEvent e = MotionEvent.obtain(now, SystemClock.uptimeMillis(), a, 756f, 356f, 0);
++                e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
++                inject(e, id);
++                e.recycle();
++                if (a == MotionEvent.ACTION_DOWN) SystemClock.sleep(40);
++            }
++            Log.i("AA.Back", "DHU pan toggle display=" + id);
++            return true;
++        } catch (Exception ex) {
++            Log.i("AA.Back", "unavailable " + ex.getClass().getSimpleName());
++            return false;
++        } finally { Binder.restoreCallingIdentity(token); }
++    }
++
+     @Override
+     public void touch(MotionEvent event) {
+         int id = displayId;
+diff --git a/src/com/mag/anyauto/IDisplayService.aidl b/src/com/mag/anyauto/IDisplayService.aidl
+index 088aced..ad974a1 100644
+--- a/src/com/mag/anyauto/IDisplayService.aidl
++++ b/src/com/mag/anyauto/IDisplayService.aidl
+@@ -94,4 +94,5 @@ interface IDisplayService {
+     // Refocus only the phone's current visible task for an Amap phone-keyboard request.
+     boolean focusPhone(int expectedDisplay) = 20;
+     long[] rotarySnapshot(int expectedDisplay, long since) = 21;
++    boolean backFromPan(int expectedDisplay) = 22;
+ }
+diff --git a/src/com/mag/anyauto/Mirror.java b/src/com/mag/anyauto/Mirror.java
+index 90d7ce1..024c15d 100644
+--- a/src/com/mag/anyauto/Mirror.java
++++ b/src/com/mag/anyauto/Mirror.java
+@@ -382,7 +382,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+
+     public void click(float x, float y) {
+         io.post(() -> {
+-            if (exitGuard) { Log.i("AA.Exit", "ignore surface click"); return; }
++            if (SystemClock.elapsedRealtime() < backGuard || exitGuard) { Log.i("AA.Exit", "ignore surface click"); return; }
+             // a touch screen as well (some cars have both): its taps aren't the end of pan mode
+             if (panning) { panTouched = true; stopKnob(); }
+             tap(x, y);
+@@ -503,6 +503,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+      */
+     public void panMode(boolean on) {
+         io.post(() -> {
++            if (backingOut) { Log.i("AA.Back","ignored pan=" + on); return; }
+             if (exitGuard) {
+                 Log.i("AA.Exit", "host pan=" + on + " suspended=" + suspendPan);
+                 mightStillPan = false;
+@@ -1322,9 +1323,57 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         m.main.post(m.listener::onMirrorChanged); // Android Auto's buttons (Pointer)
+     }
+
++    private long backGuard;
++    private volatile boolean backingOut;
++
++
++    private final Runnable finishExit = () -> {
++        backingOut = false;
++        Log.i("AA.Back", "restore");
++        notifyBack();
++    };
++
++    private void notifyBack() { main.post(listener::onMirrorChanged); }
++
++    private void exitRootPan() {
++        backGuard = SystemClock.elapsedRealtime() + 900;
++        io.removeCallbacks(pointerClick);
++        io.removeCallbacks(panIdleNow);
++        io.removeCallbacks(hidePointer);
++        io.removeCallbacks(refreshFocus);
++        io.removeCallbacks(restorePan);
++        stopKnob();
++        panTouched = true;
++        mightStillPan = exitGuard = suspendPan = panning = panIdle = false;
++        endConfirmation();
++        boolean wasRepeat = repeat != null;
++        showPointer(false);
++        touch.cancel();
++        if (!wasRepeat) {
++            backingOut = true;
++            call(s -> Log.i("AA.Back","sent=" + s.backFromPan(displayId)));
++            io.removeCallbacks(finishExit);
++            io.postDelayed(finishExit, 520);
++        }
++    }
++
+     /** The app's Back (the car's Back button, the preview's rail). */
+     public void back() {
+         io.post(() -> {
++            if (SystemClock.elapsedRealtime() < backGuard) return;
++            if (car && app != null && AmapFocusService.AMAP.equals(app.getPackageName())
++                    && (panning || repeat != null || io.hasCallbacks(pointerClick) || mightStillPan)) {
++                SmartFocus.Frame live = readFocus();
++                Log.i("AA.Back", "pan=" + panning + " status=" + live.status + " root=" + live.rootPage
++                        + " ime=" + live.phoneIme + " repeat=" + (repeat != null));
++                if (live.status == SmartFocus.Status.READY && live.rootPage
++                        && live.focusedEditor == null) {
++                    exitRootPan();
++                    Log.i("AA.Back", "cancel only");
++                    return;
++                }
++            }
++            Log.i("AA.Back","forward once");
+             clearSelection();
+             // like a finger on the app: wakes the phone again if the user had put it to sleep
+             if (car && pushedKeep) call(s -> s.keepRunning(true));
+@@ -1338,6 +1387,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         if (carShowing == this) setCarShowing(null);
+         if (newest == this) newest = null;
+         io.post(() -> {
++            io.removeCallbacks(finishExit);
+             io.removeCallbacks(restorePan);
+             io.removeCallbacks(verifyRepeat);
+             repeat = null;
+diff --git a/src/com/mag/anyauto/Shell.java b/src/com/mag/anyauto/Shell.java
+index 65f09a0..3bef220 100644
+--- a/src/com/mag/anyauto/Shell.java
++++ b/src/com/mag/anyauto/Shell.java
+@@ -32,7 +32,7 @@ public final class Shell {
+     private static final long MANAGER_CACHE_MS = 3000;
+     private static final int REQUEST = 4100;
+     // bump whenever DisplayService changes, so Shizuku starts the new code instead of a running copy
+-    private static final int SERVICE_VERSION = 2301;
++    private static final int SERVICE_VERSION = 2303;
+
+     enum State { NO_SHIZUKU, NOT_RUNNING, OLD_SHIZUKU, NO_PERMISSION, CONNECTING, READY }
+
+diff --git a/src/com/mag/anyauto/SmartFocus.java b/src/com/mag/anyauto/SmartFocus.java
+index f26a93e..16b5ce2 100644
+--- a/src/com/mag/anyauto/SmartFocus.java
++++ b/src/com/mag/anyauto/SmartFocus.java
+@@ -15,6 +15,7 @@ final class SmartFocus {
+         final boolean phoneIme;
+         final FocusTarget focusedEditor;
+         final int splitX;
++        final boolean rootPage;
+
+         Frame(int window, List<FocusTarget> boxes) {
+             this(window, boxes, false, null);
+@@ -25,6 +26,11 @@ final class SmartFocus {
+         }
+
+         Frame(int window, List<FocusTarget> boxes, boolean phoneIme, FocusTarget focusedEditor, int splitX) {
++            this(window, boxes, phoneIme, focusedEditor, splitX, false);
++        }
++
++        Frame(int window, List<FocusTarget> boxes, boolean phoneIme, FocusTarget focusedEditor, int splitX, boolean rootPage) {
++            this.rootPage = rootPage;
+             this.window = window;
+             this.boxes = boxes;
+             this.phoneIme = phoneIme;
+@@ -34,6 +40,7 @@ final class SmartFocus {
+         }
+
+         Frame(Status status) {
++            rootPage = false;
+             this.status = status;
+             window = -1;
+             boxes = Collections.emptyList();
+diff --git a/src/com/mag/anyauto/UcarTargets.java b/src/com/mag/anyauto/UcarTargets.java
+index 7aa7dae..059601e 100644
+--- a/src/com/mag/anyauto/UcarTargets.java
++++ b/src/com/mag/anyauto/UcarTargets.java
+@@ -33,6 +33,12 @@ final class UcarTargets {
+         recognized = true;
+     }
+
++    boolean rootPage() {
++        return search != null && cruise != null && home != null && company != null
++                && routeList == null && routeStart == null && routeBack == null
++                && exit == null && cancel == null && close == null && shortcuts == null;
++    }
++
+     private static boolean encloses(FocusTarget p, FocusTarget c) {
+         return p.left <= c.left && p.top <= c.top && p.right >= c.right && p.bottom >= c.bottom;
+     }

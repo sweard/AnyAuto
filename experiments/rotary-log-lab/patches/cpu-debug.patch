@@ -1,0 +1,417 @@
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index f854d22..9889dff 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -45,7 +45,7 @@
+              (and the dashboard's map card). AnyAuto never starts navigation, so a Google Maps
+              route keeps the navigation focus. No NAVIGATE intent filter on purpose. -->
+         <service
+-            android:name=".car.AnyAutoService"
++            android:name=".RotaryCar"
+             android:exported="true"
+             android:icon="@mipmap/ic_launcher"
+             android:label="@string/app_name">
+diff --git a/src/com/mag/anyauto/KnobReader.java b/src/com/mag/anyauto/KnobReader.java
+index 29db189..82cc2c0 100644
+--- a/src/com/mag/anyauto/KnobReader.java
++++ b/src/com/mag/anyauto/KnobReader.java
+@@ -18,6 +18,15 @@ final class KnobReader extends Thread {
+         this.service = service;
+         this.handler = handler;
+     }
++    boolean fixed;
++    private volatile long activity = start;
++    private final Object signal = new Object();
++    void wake() {
++        synchronized (signal) {
++            activity = SystemClock.elapsedRealtime();
++            signal.notifyAll();
++        }
++    }
+     void cancel() { stopped = true; interrupt(); }
+     @Override public void run() {
+         RotaryRows filter = new RotaryRows(start);
+@@ -26,6 +35,10 @@ final class KnobReader extends Thread {
+         Log.i("AA.Turn", "start display=" + display);
+         try {
+             while (!stopped) {
++                if (!fixed && SystemClock.elapsedRealtime() - activity >= 20_000L) {
++                    Log.i("AA.Turn", "idle cutoff");
++                    break;
++                }
+                 long before = SystemClock.elapsedRealtime();
+                 long[] data = service.rotarySnapshot(display, start);
+                 long now = SystemClock.elapsedRealtime();
+@@ -43,7 +56,15 @@ final class KnobReader extends Thread {
+                     rows.add(new RotaryRows.Sample(data[i], (int)data[i+1], data[i+2]));
+                 var turns = filter.accept(rows, now);
+                 if (!turns.isEmpty() && !stopped) handler.turn(this, turns);
+-                sleep(65);
++                synchronized (signal) {
++                    if (!turns.isEmpty()) activity = now;
++                    long quiet = now - activity;
++                    int period = fixed || quiet < 800 ? 65 : quiet < 2500 ? 135 : 265;
++                    if (count == 1 || count % 10 == 0 || !turns.isEmpty())
++                        Log.i("AA.Turn","poll=" + count + " avg=" + total/count + " wait=" + period
++                                + " events=" + turns.size());
++                    if (!stopped) signal.wait(period);
++                }
+             }
+         } catch (InterruptedException done) {
+             interrupt();
+diff --git a/src/com/mag/anyauto/LabLink.java b/src/com/mag/anyauto/LabLink.java
+new file mode 100644
+index 0000000..e67779c
+--- /dev/null
++++ b/src/com/mag/anyauto/LabLink.java
+@@ -0,0 +1,47 @@
++package com.mag.anyauto;
++
++import android.os.Looper;
++import android.os.SystemClock;
++import java.util.concurrent.Executors;
++
++// ADB-only benchmark on the isolated emulator. The app cannot request shell operations.
++public final class LabLink {
++    public static void main(String[] args) {
++        Looper.prepareMainLooper();
++        var main = new android.os.Handler(Looper.getMainLooper());
++        var sink = Executors.newSingleThreadExecutor();
++        int seconds = Integer.parseInt(args[1]);
++        var probe = new IDisplayService.Default() {
++            @Override public long[] rotarySnapshot(int display, long since) {
++                try { return RotaryProbe.snapshot(since); }
++                catch (Exception e) { return null; }
++            }
++        };
++        long start = SystemClock.elapsedRealtime();
++        KnobReader reader = new KnobReader(1, probe, (r, batch) -> {
++            for (var row : batch) {
++                int delta = row.delta();
++                if (delta == RotaryRows.FOCUS_LOST) { r.cancel(); break; }
++                if (Math.abs(delta) != 1) continue;
++                long dt = SystemClock.elapsedRealtime() - row.logged();
++                System.out.println("event " + delta + " dt=" + dt);
++                sink.execute(() -> {
++                    try {
++                        new ProcessBuilder("/system/bin/am","broadcast","--user","0","-a","com.zole.anyauto.debug.TURN",
++                            "-p","com.zole.anyauto.debug","--ei","delta",Integer.toString(delta),
++                            "--el","stamp",Long.toString(row.logged())).start().waitFor();
++                    } catch (Exception e) { System.out.println("send failed"); }
++                });
++            }
++        });
++        reader.fixed = args[0].equals("fixed");
++        System.out.println("benchmark " + args[0] + " pid=" + android.os.Process.myPid());
++        reader.start();
++        main.postDelayed(() -> {
++            reader.cancel();
++            System.out.println("finished " + (SystemClock.elapsedRealtime()-start));
++            System.exit(0);
++        }, seconds*1000);
++        Looper.loop();
++    }
++}
+diff --git a/src/com/mag/anyauto/Mirror.java b/src/com/mag/anyauto/Mirror.java
+index 850a96c..77b41f0 100644
+--- a/src/com/mag/anyauto/Mirror.java
++++ b/src/com/mag/anyauto/Mirror.java
+@@ -615,8 +615,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     private void panIdleNow() {
+         if (!panning) return;
+         panIdle = true;
+-        stopKnob();
+-        if (stepping) return;
++        if (stepping) { stopKnob(); return; }
+         if (car && !panTouched && smartPointer && pointerShown && focus.selected() != null) {
+             idleTarget = focus.hold(readFocus(), SystemClock.elapsedRealtime());
+             if (idleTarget != null) {
+@@ -861,7 +860,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+     }
+
+     private boolean acceptTurn() {
+-        return car && carShowing == this && owner == this && screen != null && (panning || repeat != null) && !panIdle
++        return car && carShowing == this && owner == this && screen != null && (panning || repeat != null) && (!panIdle || (panning && idleTarget != null))
+                 && !panTouched && !hold && smartPointer && pointerShown && pushedOn && pushedTo != null
+                 && problem == null && displayId >= 0 && launched != null && launched.equals(app)
+                 && AmapFocusService.AMAP.equals(app.getPackageName()) && !io.hasCallbacks(pointerClick);
+@@ -879,16 +878,21 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+             stopKnob();
+             return;
+         }
+-        if (knob != null && knob.display == displayId && knob.service == pushedTo) return;
++        if (knob != null && knob.isAlive() && knob.display == displayId && knob.service == pushedTo) return;
+         stopKnob();
+         knob = new KnobReader(displayId, pushedTo, (reader, turns) -> io.post(() -> {
+             if (knob != reader || !acceptTurn() || displayId != reader.display || reader.service != pushedTo) return;
+             if (turns.stream().anyMatch(t -> t.delta() == RotaryRows.FOCUS_LOST)) {
++                if (panIdle) stopKnob();
+                 stopRepeat("host focus lost");
+                 return;
+             }
+             SmartFocus.Frame live = readFocus();
+             if (live.status != SmartFocus.Status.READY || live.splitX == StepOrder.SPATIAL || !focus.canTap(live)) return;
++            if (panIdle && (live.phoneIme || idleTarget == null || !confirmationValid(idleTarget))) {
++                stopKnob();
++                return;
++            }
+             for (RotaryRows.Sample turn : turns) {
+                 if (!acceptTurn() || SystemClock.elapsedRealtime()-turn.logged() > 500) break;
+                 if (repeat != null) {
+@@ -1018,6 +1022,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
+         float s = dpi / 160f;
+         boolean nudge = (dx == 0) != (dy == 0) && Math.max(Math.abs(dx), Math.abs(dy)) >= NUDGE_MIN_DP * s;
+         if (nudge) {
++            if (knob != null) knob.wake();
+             int dir = dx > 0 ? RIGHT : dx < 0 ? LEFT : dy > 0 ? DOWN : UP;
+             if (smartPointer) {
+                 if (acceptTurn()) {
+diff --git a/src/com/mag/anyauto/RotaryCar.java b/src/com/mag/anyauto/RotaryCar.java
+new file mode 100644
+index 0000000..68dfe26
+--- /dev/null
++++ b/src/com/mag/anyauto/RotaryCar.java
+@@ -0,0 +1,186 @@
++package com.mag.anyauto;
++
++import android.content.Intent;
++import android.graphics.*;
++import android.util.Log;
++import android.view.Surface;
++import androidx.car.app.*;
++import androidx.car.app.model.*;
++import androidx.car.app.navigation.model.NavigationTemplate;
++import androidx.car.app.validation.HostValidator;
++import androidx.core.graphics.drawable.IconCompat;
++import androidx.lifecycle.DefaultLifecycleObserver;
++import androidx.lifecycle.LifecycleOwner;
++
++
++public final class RotaryCar extends CarAppService {
++    @Override public HostValidator createHostValidator() {
++        return HostValidator.ALLOW_ALL_HOSTS_VALIDATOR;
++    }
++
++    @Override public Session onCreateSession(SessionInfo info) {
++        return new Session() {
++            @Override public Screen onCreateScreen(Intent intent) { return new Lab(getCarContext()); }
++        };
++    }
++
++    static final class Lab extends Screen implements SurfaceCallback {
++        final StepGrid grid = new StepGrid();
++        Surface surface;
++        boolean pan, suspended, guard;
++        int side = -1;
++        final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
++
++        final android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
++            @Override public void onReceive(android.content.Context context, Intent intent) {
++                int delta = intent.getIntExtra("delta",0);
++                long dt = android.os.SystemClock.elapsedRealtime() - intent.getLongExtra("stamp",0);
++                if (pan && !guard && Math.abs(delta)==1 && dt >= 0 && dt <= 500)
++                    step("rotate " + delta + " dt=" + dt, delta, 0);
++            }
++        };
++        void startReader() { log("ready"); }
++        void stopReader() { log("ended"); }
++        void readLayout() {
++            side = -1;
++            try (var f = getCarContext().openFileInput("layout")) {
++                side = RailLayout.parse(new String(f.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
++            } catch (Exception e) { log("no layout"); }
++            log("rail=" + side);
++        }
++
++        void release() {
++            stopReader();
++            suspended = guard = true;
++            pan = false;
++            last = "Released toward " + side;
++            log("release=" + side);
++            invalidate();
++            draw();
++            handler.postDelayed(() -> {
++                suspended = false;
++                log("restore");
++                invalidate();
++            }, 3200);
++        }
++        int count;
++        String last = "Ready";
++
++        Lab(CarContext c) {
++            super(c);
++            c.registerReceiver(receiver, new android.content.IntentFilter("com.zole.anyauto.debug.TURN"),
++                android.Manifest.permission.DUMP, handler, android.content.Context.RECEIVER_EXPORTED);
++            c.getCarService(AppManager.class).setSurfaceCallback(this);
++            getLifecycle().addObserver(new DefaultLifecycleObserver() {
++                @Override public void onDestroy(LifecycleOwner owner) {
++                    c.getCarService(AppManager.class).setSurfaceCallback(null);
++                    stopReader();
++                    c.unregisterReceiver(receiver);
++                    handler.removeCallbacksAndMessages(null);
++                    drop();
++                }
++            });
++            log("session");
++        }
++
++        void log(String action) {
++            Log.i("StepLab", action + " pan=" + pan + " selected=" + grid.selected());
++        }
++        void step(String src, int dx, int dy) {
++            String before = grid.selected();
++            grid.step(dx,dy);
++            last = src + "     " + before + " → " + grid.selected();
++            log("step=" + (++count) + " " + src + " " + before + "->" + grid.selected());
++            draw();
++        }
++        @Override public Template onGetTemplate() {
++            if (suspended) {
++                Action inert = new Action.Builder().setIcon(new CarIcon.Builder(
++                    IconCompat.createWithResource(getCarContext().getApplicationContext(), R.drawable.ic_back))
++                    .build()).setEnabled(false).build();
++                return new NavigationTemplate.Builder().setActionStrip(
++                    new ActionStrip.Builder().addAction(inert).build()).build();
++            }
++            Action reset = new Action.Builder().setIcon(new CarIcon.Builder(
++                IconCompat.createWithResource(getCarContext().getApplicationContext(),R.drawable.ic_back)).build())
++                .setOnClickListener(() -> {
++                    grid.focus.reset();
++                    grid.focus.update(grid.frame,800,400,160,120,0,0);
++                    log("reset");
++                    last = "Reset";
++                    draw();
++                }).build();
++            return new NavigationTemplate.Builder()
++                .setActionStrip(new ActionStrip.Builder().addAction(reset).build())
++                .setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN).build())
++                .setPanModeListener(on -> {log("callback=" + on);
++                    if (suspended || (guard && !on)) return;
++                    if (on) { guard = false; readLayout(); }
++                    pan = on; if (on) startReader(); else stopReader(); log("mode"); draw();}).build();
++        }
++        @Override public void onScroll(float dx,float dy) {
++            if (guard && !suspended && (dx == 0) != (dy == 0)
++                    && Math.max(Math.abs(dx),Math.abs(dy)) >= 30) {
++                guard = false; pan = true; log("resume");
++            }
++            if (!pan || (dx == 0) == (dy == 0) || Math.max(Math.abs(dx),Math.abs(dy)) < 30) {
++                log("ignored " + dx + "," + dy);
++                return;
++            }
++
++            String command = dx < 0 ? "PREV" : dx > 0 ? "NEXT" : dy < 0 ? "UP" : "DOWN";
++            int dir = dx < 0 ? 2 : dx > 0 ? 3 : dy < 0 ? 0 : 1;
++            FocusTarget before = grid.focus.selected();
++            step(command, (int) Math.signum(dx), (int) Math.signum(dy));
++            if (dir == (side < 0 ? 1 : side) && before.sameBox(grid.focus.selected())
++                    && grid.focus.canTap(grid.frame) && grid.frame.boxes.size() >= 2
++                    && (dir >= 2 || FocusTarget.next(grid.frame.boxes, before.x(), before.y(), 0, dir == 1 ? 1 : -1) == null))
++                release();
++        }
++        @Override public void onClick(float x,float y) { log(guard ? "ignore surface click" : "surface click"); }
++        @Override public void onFling(float x,float y) { log("fling"); }
++        @Override public void onScale(float x,float y,float f) { log("scale " + f); }
++        void drop() {
++            if (surface != null) surface.release();
++            surface = null;
++        }
++        @Override public void onSurfaceAvailable(SurfaceContainer sc) {
++            Surface next = sc.getSurface();
++            if (surface != next) drop();
++            surface = next;
++            log("available " + sc.getWidth() + "x" + sc.getHeight());
++            draw();
++        }
++        @Override public void onSurfaceDestroyed(SurfaceContainer sc) { stopReader(); drop(); log("destroyed"); }
++        void draw() {
++            if (surface == null || !surface.isValid()) return;
++            try { render(); }
++            catch (IllegalArgumentException | IllegalStateException | Surface.OutOfResourcesException ex) {
++                log("surface unavailable, waiting for replacement " + ex.getClass().getSimpleName());
++                drop();
++            }
++        }
++        void render() {
++            Canvas c = surface.lockCanvas(null);
++            try {
++                c.drawColor(0xff0d1826);
++                c.scale(c.getWidth()/800f,c.getHeight()/400f);
++                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
++                p.setTextAlign(Paint.Align.CENTER);
++                p.setTextSize(21);
++                p.setColor(0xffb1cede);
++                c.drawText(pan ? "PAN    /    RAIL " + side : "AnyAuto Debug",380,48,p);
++                for (FocusTarget box : grid.visual) {
++                    p.setColor(pan && grid.focus.selected() == box ? 0xff39e2ef : 0xff293f55);
++                    c.drawRoundRect(box.left,box.top,box.right,box.bottom,15,15,p);
++                    p.setColor(pan && grid.focus.selected() == box ? 0xff102132 : Color.WHITE);
++                    p.setTextSize(34);
++                    c.drawText(grid.label(box),box.x(),box.y()+12,p);
++                }
++                p.setColor(Color.WHITE);
++                p.setTextSize(21);
++                c.drawText("#" + count + "     " + last,380,356,p);
++            } finally { surface.unlockCanvasAndPost(c); }
++        }
++    }
++}
+diff --git a/src/com/mag/anyauto/RotaryProbe.java b/src/com/mag/anyauto/RotaryProbe.java
+index f0b7747..3d8399d 100644
+--- a/src/com/mag/anyauto/RotaryProbe.java
++++ b/src/com/mag/anyauto/RotaryProbe.java
+@@ -31,7 +31,7 @@ final class RotaryProbe {
+                 RotaryRows.Sample r = RotaryRows.parse(line);
+                 if (r != null && r.logged() >= since && rows.size() < 500) rows.add(r);
+             }
+-            if (!found) return null;
++            if (!found) { Log.w("AA.Turn","projection log unavailable"); return null; }
+             if (lost) return new long[]{0, RotaryRows.FOCUS_LOST, SystemClock.elapsedRealtime()};
+             long[] out = new long[3*rows.size()];
+             int i = 0;
+diff --git a/src/com/mag/anyauto/RotaryRows.java b/src/com/mag/anyauto/RotaryRows.java
+index 27ccc1d..19dd40f 100644
+--- a/src/com/mag/anyauto/RotaryRows.java
++++ b/src/com/mag/anyauto/RotaryRows.java
+@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
+ final class RotaryRows {
+     static final int FOCUS_LOST = 14;
+     static final Pattern ROW = Pattern.compile(
+-            "CarApp\\.H : Received interaction event: RotaryScroll\\(event=RotaryScrollEvent\\(verticalScrollPixels=(-?64(?:\\.0+)?),[^\\n]*?uptimeMillis=(\\d+),deviceId=0\\), timeMillis=(\\d+)\\)");
++            "CarApp\\.H : Received interaction event: RotaryScroll\\(event=RotaryScrollEvent\\(verticalScrollPixels=(-?(?:64|88)(?:\\.0+)?),[^\\n]*?uptimeMillis=(\\d+),deviceId=0\\), timeMillis=(\\d+)\\)");
+     record Sample(long stamp, int delta, long logged) {}
+     static final Pattern DIRECTION = Pattern.compile(
+             "action=ACTION_DOWN, keyCode=KEYCODE_SYSTEM_NAVIGATION_(UP|DOWN|LEFT|RIGHT),.*?repeatCount=0, eventTime=(\\d+),.*?deviceId=0,.*?timeMillis=(\\d+)\\)");
+diff --git a/src/com/mag/anyauto/StepGrid.java b/src/com/mag/anyauto/StepGrid.java
+new file mode 100644
+index 0000000..21e43d7
+--- /dev/null
++++ b/src/com/mag/anyauto/StepGrid.java
+@@ -0,0 +1,25 @@
++package com.mag.anyauto;
++
++import java.util.Arrays;
++import java.util.List;
++
++final class StepGrid {
++    // Fixed display coordinates. The input tree deliberately has a different order.
++    final List<FocusTarget> visual = Arrays.asList(
++        new FocusTarget(92,90,245,150), new FocusTarget(298,84,457,144),
++        new FocusTarget(510,88,670,148), new FocusTarget(94,166,326,226),
++        new FocusTarget(431,164,670,224), new FocusTarget(92,242,245,302),
++        new FocusTarget(301,246,460,306), new FocusTarget(510,240,670,300));
++    final SmartFocus.Frame frame = new SmartFocus.Frame(1, Arrays.asList(
++        visual.get(4),visual.get(7),visual.get(1),visual.get(5),
++        visual.get(0),visual.get(2),visual.get(6),visual.get(3)), false, null, 0);
++    final SmartFocus focus = new SmartFocus(false);
++
++    StepGrid() { focus.update(frame,800,400,160,120,0,0); }
++    String selected() { return label(focus.selected()); }
++    String label(FocusTarget t) { return String.valueOf((char) ('A' + visual.indexOf(t))); }
++    void step(int dx, int dy) {
++        FocusTarget t = focus.selected();
++        focus.update(frame,800,400,t.x(),t.y(),dx,dy);
++    }
++}
