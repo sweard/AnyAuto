@@ -3,6 +3,19 @@
 [![Download APK](https://img.shields.io/github/v/release/sweard/AnyAuto?label=download%20APK&logo=android&color=success)](https://github.com/sweard/AnyAuto/releases/latest)
 [![Support on Ko-fi](https://img.shields.io/badge/support-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/forsblomdev)
 
+## 0.17.2 · 高德地图车联版与旋钮适配
+
+- **车联界面**　自动模式优先打开高德车联版。若当前高德版本不兼容，可手动切回手机版。
+- **智能焦点**　在平移模式下，旋转旋钮或左右拨动可按分区切换控件，上下拨动按位置跳转。「退出导航」和「取消」可分别选中。连续按下可重复缩放。
+- **空闲唤醒**　停顿后可直接拨动或旋转旋钮唤醒焦点。读取频率随空闲时间降低，20 秒后停止轮询。
+- **返回系统栏**　焦点到达边界后，朝 Android Auto 底栏或侧栏再拨一次即可释放焦点，不会点击当前控件。
+
+旋转和唤醒依赖 Android Auto 版本及车机支持。已安装旧版 0.17.2 的 GitHub 用户请[手动下载通用 APK](https://github.com/sweard/AnyAuto/releases/download/v0.17.2/AnyAuto-0.17.2-universal.apk)（32 位和 64 位均适用）。
+
+**Amap rotary controls.** On compatible hosts, turn or nudge the knob to wake smart focus and move between controls in Amap’s car layout. Nudge toward the Android Auto bar at the edge to release focus. Polling stops after 20 seconds of inactivity. If you already use the earlier GitHub build of 0.17.2, [install the replacement APK manually](https://github.com/sweard/AnyAuto/releases/tag/v0.17.2).
+
+## Overview
+
 <p align="center"><img src="docs/icon.svg" alt="AnyAuto icon" width="128"></p>
 
 AnyAuto puts **ordinary phone apps on the Android Auto screen**: a browser, a video app,
