@@ -16,7 +16,7 @@ interface IDisplayService {
     // (then lastError() says why).
     int show(in Surface surface, int width, int height, int dpi) = 1;
 
-    // Starts the app's launcher activity on the display, or brings its task there.
+    // Starts the app's launcher or Amap's UCar entry on the display, or brings its task there.
     // Returns "ok" or the reason it failed.
     String launch(in ComponentName component) = 2;
 

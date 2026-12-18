@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 
 /** On-demand read-only hit testing. Keep the original component name across app upgrades. */
 public final class AmapFocusService extends AccessibilityService {
-    static final String AMAP = "com.autonavi.minimap";
+    static final String AMAP = AmapMode.PACKAGE;
     private static volatile AmapFocusService active;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private Future<Frame> pending;

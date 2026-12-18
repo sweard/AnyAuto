@@ -32,6 +32,7 @@ public final class Prefs {
     private static final String CAR_KNOB = "car_knob";
     private static final String POINTER_TOLD = "pointer_told";
     private static final String AMAP_FREE_POINTER = "amap_free_pointer";
+    private static final String AMAP_MODE = "amap_display_mode";
     private static final String FOCUS = "focus_mode";
     private static final String POINTER_BUTTONS = "pointer_buttons";
     private static final String VIRTUAL_HEIGHT = "virtual_height";
@@ -41,6 +42,14 @@ public final class Prefs {
 
     private static SharedPreferences p(Context c) {
         return c.getSharedPreferences("anyauto", Context.MODE_PRIVATE);
+    }
+
+    static AmapMode amapMode(Context c) {
+        return AmapMode.read(p(c).getString(AMAP_MODE, null));
+    }
+
+    static void setAmapMode(Context c, AmapMode mode) {
+        p(c).edit().putString(AMAP_MODE, mode.name()).apply();
     }
 
     static Set<String> carApps(Context c) {

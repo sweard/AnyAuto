@@ -85,6 +85,17 @@
     <!-- Smart focus -->
     <string name="amap_focus_title">AnyAuto · Smart focus</string>
     <string name="amap_focus_description">In Auto or Smart focus mode, AnyAuto reads control positions only for the current app on its virtual display. It skips password fields. Move the cyan outline with the knob and press to confirm. Positions are kept only for this session and are never saved or uploaded. For Amap, AnyAuto also checks whether the phone keyboard is visible.\n\nIf this service is enabled but disconnected, AnyAuto uses Shizuku to try turning it off and back on. Turn it off manually in system settings to stop recovery.</string>
+    <string name="amap_display_mode">Amap display mode</string>
+    <string name="amap_menu">Amap display mode · %1$s</string>
+    <string name="amap_mode_title">Next time you open Amap</string>
+    <string name="amap_auto">Auto</string>
+    <string name="amap_car">Car</string>
+    <string name="amap_phone">Phone</string>
+    <string name="amap_auto_info">Auto (default)\nTry the car layout first. Use the phone layout if the car layout can’t start.</string>
+    <string name="amap_car_info">Car\nOpen only the built-in car layout.</string>
+    <string name="amap_phone_info">Phone\nAlways open the regular phone layout.</string>
+    <string name="amap_car_unavailable">Car layout unavailable. In AnyAuto on your phone, set Amap display mode to Auto or Phone</string>
+    <string name="amap_phone_fallback">Amap car layout unavailable. Opened the phone layout.</string>
     <string name="focus_menu">Smart focus · %1$s</string>
     <string name="focus_auto">Auto</string>
     <string name="focus_free">Free pointer</string>

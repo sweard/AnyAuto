@@ -745,10 +745,19 @@ public final class DisplayService extends IDisplayService.Stub {
     @Override
     public synchronized String launch(ComponentName component) {
         if (display == null) return "no display";
-        Intent intent = new Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LAUNCHER)
-                .setComponent(component)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        boolean ucar = AmapMode.isCarEntry(component.getPackageName(), component.getClassName());
+        Intent intent = ucar
+                ? new Intent("com.ucar.intent.action.UCAR")
+                        .addCategory("com.ucar.intent.category.UCAR")
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra("isUcarMode", true)
+                        .putExtra("screenMode", 1) // full screen, not the map preview card
+                        .putExtra("displayId", displayId)
+                        .putExtra("isUCarNaviUseVerticalScreenLayout", false)
+                : new Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_LAUNCHER)
+                        .addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        intent.setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         // an existing task of the app moves to the launch display (checked on Android 17)
         Bundle options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle();
         try {
@@ -770,8 +779,7 @@ public final class DisplayService extends IDisplayService.Stub {
                     continue;
                 }
                 int res = (Integer) m.invoke(atm, args);
-                // 0 started, 1/2/3 brought to front / delivered to the top instance
-                if (res >= 0) return "ok";
+                if (ucar ? AmapMode.started(res) : res >= 0) return "ok";
                 lastError = "start " + component.flattenToShortString() + ": " + res;
                 return lastError;
             }

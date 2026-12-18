@@ -98,7 +98,15 @@ The app fills the car screen edge to edge, also beside the media card in Android
 screen. Android Auto's round button floats over it and hides by itself after a few seconds; to
 keep it out of the app's way, turn off ⋮ → **Full screen in the car**.
 
-Apps made only for portrait (Amap, Bilibili and others) are stretched to fill the car screen on
+After adding Amap, choose **⋮ → Amap display mode** on the phone. **Auto** tries the
+installed Amap app’s built-in UCar layout first and falls back to the regular phone
+layout if the entry is missing or Android rejects the launch. **Car** requires UCar.
+Choose **Phone** if the car layout opens but does not work on your version of Amap.
+The choice applies the next time you open Amap in the car or tap **Try**. No separate
+map app or CarLife connection is needed. For use while the phone is locked, select
+**⋮ → Phone screen → Smart mode (experimental)**.
+
+Apps made only for portrait (Bilibili and others) are stretched to fill the car screen on
 Android 15 and newer. To have them upright in a column in the middle instead, turn off
 ⋮ → **Stretch portrait apps**. On Android 15 this is set app by app for the apps you chose, and
 counts from the app's next start: if an app that was already open still stands in a column, tap

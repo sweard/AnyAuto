@@ -2,6 +2,7 @@ package com.mag.anyauto;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Rect;
 import android.os.DeadObjectException;
@@ -1457,6 +1458,33 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         }
     }
 
+    // Keep the launcher as the app identity for the grid, last app, keyboard and smart focus.
+    // Only the component sent to the display service changes, and only on a fresh open.
+    private String launch(IDisplayService service, ComponentName launcher) throws RemoteException {
+        AmapMode mode = Prefs.amapMode(context);
+        if (!mode.preferCar(launcher.getPackageName())) return service.launch(launcher);
+
+        ComponentName entry = new ComponentName(AmapMode.PACKAGE, AmapMode.CAR_ENTRY);
+        String result = "unavailable";
+        try {
+            ActivityInfo info = context.getPackageManager().getActivityInfo(entry, 0);
+            if (info.exported && info.enabled && info.applicationInfo.enabled) {
+                result = service.launch(entry);
+                if ("ok".equals(result)) {
+                    Log.i(TAG, "Amap UCar launch accepted on display " + displayId);
+                    return result;
+                }
+            }
+        } catch (PackageManager.NameNotFoundException | SecurityException e) {
+            result = e.getClass().getSimpleName();
+        }
+        Log.w(TAG, "Amap UCar launch failed (" + mode + "): " + result);
+        if (mode == AmapMode.CAR) return context.getString(R.string.amap_car_unavailable);
+        String fallback = service.launch(launcher);
+        if ("ok".equals(fallback)) say(context.getString(R.string.amap_phone_fallback), false);
+        return fallback;
+    }
+
     private void push() {
         IDisplayService s = Shell.service();
         if (s == null) {
@@ -1555,7 +1583,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 if (keep) tellDark(s);
             }
             if (app != null && !app.equals(launched)) {
-                String r = s.launch(app);
+                String r = launch(s, app);
                 if (!"ok".equals(r)) {
                     setProblem(new Problem(context.getString(R.string.open_failed, label(app)),
                             context.getString(R.string.retry_apps, displayError(r))));

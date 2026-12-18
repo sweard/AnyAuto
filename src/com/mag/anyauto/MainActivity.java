@@ -39,7 +39,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     static final String UNKNOWNAUTO_RELEASES = "https://github.com/GitMag/UnknownAuto/releases/latest";
     private static final int MENU_HELP = 1, MENU_INSTALL = 2, MENU_KEYBOARD = 3, MENU_FULL = 4, MENU_PHONE_ON = 5,
             MENU_AUTO_UPDATE = 6, MENU_CHECK_UPDATE = 7, MENU_NAV_SIDE = 8, MENU_POINTER = 9, MENU_STRETCH = 10,
-            MENU_RESOLUTION = 11, MENU_FOCUS = 12, MENU_PLAY = 13;
+            MENU_RESOLUTION = 11, MENU_FOCUS = 12, MENU_PLAY = 13, MENU_AMAP = 14;
 
     private LinearLayout cards;
     private TextView section, sectionCount;
@@ -122,6 +122,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             List<Apps.App> apps = Apps.chosen(this);
             runOnUiThread(() -> {
                 chosen = apps;
+                invalidateOptionsMenu();
                 refresh();
             });
         }, "anyauto-apps").start();
@@ -146,6 +147,16 @@ public final class MainActivity extends Activity implements Shell.Listener {
     public boolean onPrepareOptionsMenu(Menu menu) {
         MenuItem focus = menu.findItem(MENU_FOCUS);
         if (focus != null) focus.setTitle(getString(R.string.focus_menu, modeLabel(Prefs.focus(this, null))));
+        MenuItem amap = menu.findItem(MENU_AMAP);
+        if (amap != null) {
+            amap.setVisible(chosen.stream().anyMatch(a -> AmapMode.PACKAGE.equals(a.component.getPackageName())));
+            int label = switch (Prefs.amapMode(this)) {
+                case AUTO -> R.string.amap_auto;
+                case CAR -> R.string.amap_car;
+                case PHONE -> R.string.amap_phone;
+            };
+            amap.setTitle(getString(R.string.amap_menu, getString(label)));
+        }
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -160,6 +171,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         }
         menu.add(0, MENU_PHONE_ON, 1, R.string.phone_screen);
         menu.add(0, MENU_KEYBOARD, 2, R.string.keyboard);
+        menu.add(0, MENU_AMAP, 2, R.string.amap_display_mode);
         menu.add(0, MENU_NAV_SIDE, 3, R.string.nav_side);
         menu.add(0, MENU_RESOLUTION, 3, R.string.display_resolution);
         menu.add(0, MENU_POINTER, 3, R.string.pointer_buttons_knob).setCheckable(true)
@@ -220,6 +232,19 @@ public final class MainActivity extends Activity implements Shell.Listener {
                                 .setNegativeButton(R.string.cancel, null).show();
                     })
                     .setNegativeButton(R.string.cancel, null).show();
+            return true;
+        }
+        if (item.getItemId() == MENU_AMAP) {
+            String[] options = {getString(R.string.amap_auto_info), getString(R.string.amap_car_info),
+                    getString(R.string.amap_phone_info)};
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.amap_mode_title)
+                    .setSingleChoiceItems(options, Prefs.amapMode(this).ordinal(), (dialog, which) -> {
+                        Prefs.setAmapMode(this, AmapMode.values()[which]);
+                        dialog.dismiss();
+                        invalidateOptionsMenu();
+                    })
+                    .setNegativeButton(android.R.string.cancel, null).show();
             return true;
         }
         if (item.getItemId() == MENU_FOCUS) {

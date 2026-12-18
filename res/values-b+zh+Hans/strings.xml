@@ -84,6 +84,17 @@
     <!-- Smart focus -->
     <string name="amap_focus_title">AnyAuto · 智能焦点</string>
     <string name="amap_focus_description">在自动或智能焦点模式下，AnyAuto 仅读取虚拟屏上当前投屏应用的控件位置，跳过密码框。用旋钮移动青色框，按下确认。位置信息只在本次会话中使用，不写入文件或上传。使用高德地图时，还会检查手机键盘是否显示。\n\n如果已开启本服务但连接中断，AnyAuto 会通过 Shizuku 尝试关闭再开启本服务。可在系统设置中手动关闭服务以停止恢复。</string>
+    <string name="amap_display_mode">高德地图显示模式</string>
+    <string name="amap_menu">高德地图显示模式 · %1$s</string>
+    <string name="amap_mode_title">下次打开高德地图时使用</string>
+    <string name="amap_auto">自动</string>
+    <string name="amap_car">车联版</string>
+    <string name="amap_phone">手机版</string>
+    <string name="amap_auto_info">自动（默认）\n优先打开车联版，无法启动时使用手机版。</string>
+    <string name="amap_car_info">车联版\n仅打开高德内置的车联界面。</string>
+    <string name="amap_phone_info">手机版\n始终打开常规手机界面。</string>
+    <string name="amap_car_unavailable">车联版不可用，请在手机端 AnyAuto 中将高德地图显示模式改为「自动」或「手机版」</string>
+    <string name="amap_phone_fallback">高德车联版不可用，已打开手机版。</string>
     <string name="focus_menu">智能焦点 · %1$s</string>
     <string name="focus_auto">自动</string>
     <string name="focus_free">自由鼠标</string>
